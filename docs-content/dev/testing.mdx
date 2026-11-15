@@ -1,6 +1,6 @@
 # 🧪 Testing
 
-Tresor uses a two-tier testing strategy: **unit tests** for individual packages and an **integration test** for end-to-end verification.
+Tresor uses a two-tier testing strategy: **unit tests** for individual packages and an **integration suite** for end-to-end verification.
 
 ## ▶️ Running Tests
 
@@ -18,8 +18,9 @@ go test ./...
 # Run a specific package's tests
 go test ./internal/engine/...
 
-# Run E2E integration test (requires a running daemon)
-go test -tags=integration ./e2e/...
+# Run the E2E suite against a fresh binary
+go build -o /tmp/tresor-e2e.exe .
+TRESOR_TEST_BINARY=/tmp/tresor-e2e.exe go test -tags=integration ./e2e/... -count=1
 ```
 
 ## ✅ Test Verification Sequence
@@ -28,7 +29,7 @@ When making changes, follow this sequence:
 
 1. **Build**: `go build ./...` — ensure everything compiles
 2. **Unit tests**: `go test ./...` — all package tests must pass
-3. **E2E smoke test**: Start the daemon with a test config (`./tresor.exe run --config <path>`), then run `go test -tags=integration ./e2e/...`
+3. **E2E suite**: build a fresh binary, point `TRESOR_TEST_BINARY` at it, run `go test -tags=integration ./e2e/... -count=1`
 4. **Browser verification**: Use `agent-browser` to verify web UI changes visually
 
 Skipping any step is not acceptable for changes affecting API behavior, gateway logic, or the web UI. Unit tests alone cannot catch rendering bugs, JavaScript errors, or integration issues between layers.
@@ -39,45 +40,61 @@ Skipping any step is not acceptable for changes affecting API behavior, gateway 
 
 | File | Coverage |
 |---|---|
-| `config_test.go` | YAML parsing, default values, auto-detect path resolution, nil slice safety, legacy `api_format` → `api_formats` migration |
+| `config_test.go` | YAML parsing, default values, auto-detect path resolution, nil slice safety, legacy `api_format` → `api_formats` migration, plugin/provider cache dirs |
 
 ### 💾 Data Layer (`internal/store/`)
 
 | File | Coverage |
 |---|---|
-| `store_test.go` | Database open/close, schema creation, seed defaults (3 providers: openai-gpt4o, anthropic-sonnet, anthropic-haiku), `active_downstream` → `match_downstreams` migration |
-| `upsert_test.go` | Upsert insert/update, empty config no-op, stale cleanup, merge with existing data, cascade delete for downstreams (removes from rule `match_downstreams`), model add/remove, rule update/delete, alias group delete, `api_formats` migration |
-| `write_config_test.go` | YAML round-trip (DB → file → DB), overwrite old data, atomic write (tmp file + rename), format/downstream array fields survive round-trip |
-| `alias_test.go` | Alias CRUD operations, activation, auto-deactivate sibling on new activation, find active alias by model, list groups with downstream names, invalid downstream rejection, delete with auto-promotion of siblings, last-in-group delete cleanup, inactive deletion (no promotion) |
-| `rule.go` (matching) | `MatchRule` method (format/downstream filter checks), `FindMatchingRules` (multi-match collection, format filtering, downstream ID filtering, downstream format filtering, combo filters) |
+| `store_test.go` | Database open/close, schema creation and migrations, seed defaults, `active_downstream` → `match_downstreams` migration |
+| `upsert_test.go` | Upsert insert/update, empty config no-op, stale cleanup, merge with existing data, cascade delete for providers (removes from rule `match_downstreams`), model add/remove, rule update/delete, alias group delete, `api_formats` migration |
+| `write_config_test.go` | YAML round-trip (DB → file → DB), overwrite old data, atomic write (tmp file + rename), format/provider array fields survive round-trip |
+| `alias_test.go` | Alias CRUD, activation, auto-deactivate sibling on activation, find active alias by model, list groups with provider names, invalid provider rejection, delete with auto-promotion of siblings, last-in-group cleanup, inactive deletion (no promotion) |
+| `downstream_test.go` | Provider CRUD and ON/OFF toggle, model management, `format_urls`/`format_paths` round-trip |
+| `oauth_token_test.go` | OAuth token storage and refresh lifecycle |
+| `stats_test.go` | Hourly bucket aggregation, bulk record, retention pruning |
+| `rule.go` (matching) | `MatchRule` (format/provider filter checks), `FindMatchingRules` (multi-match collection, format filtering, provider ID filtering, provider format filtering, combo filters) |
 
 ### ⚡ Engine (`internal/engine/`)
 
 | File | Coverage |
 |---|---|
-| `engine_test.go` | Unknown model returns 404, wildcard rule matching, path-only matching, model priority (exact > path), pipeline execution with body/header transforms, auth header conflict handling, alias overrides downstream resolution, alias rewrites model name in body, alias forwarding without rules, direct model forwarding via output_model_ids, empty model returns 400, format-filtered rule correctly skipped, multi-rule pipeline concatenation, proxy auth validation, missing proxy key returns 401, model list endpoint aggregation |
+| `engine_test.go` | Unknown model returns 404, wildcard rule matching, path-only matching, model priority (exact > path), pipeline execution with body/header transforms, auth header conflict handling, alias overrides provider resolution, alias rewrites model name in body, exact provider beating a regex alias, alias forwarding without rules, direct model forwarding via `output_model_ids`, empty model returns 400, format-filtered rule correctly skipped, multi-rule pipeline concatenation, proxy auth validation, missing proxy key returns 401, per-format URL and path resolution, auto-translation in both directions across all four formats |
 | `engine_helper_test.go` | Model rewrite in JSON body (parses and updates), non-JSON passthrough (binary content) |
-| `pipeline_test.go` | Empty pipeline config parsing, invalid JSON error handling, model name extraction from request bodies, HTTP request copying for safe modification |
+| `pipeline_test.go` | Empty pipeline config parsing, invalid JSON error handling, model name extraction, HTTP request copying for safe modification |
+| `cache_test.go` | Parsed-body and compiled-pattern cache behavior |
+| `retry_test.go` | Empty-response detection per format, retry/backoff, exclusion of utility endpoints, dialect `NoReplay` opt-out |
+| `external_test.go` | External JavaScript package hooks, lifecycle, failure termination |
+| `lifecycle_test.go` | Pinned package snapshots across install/enable changes |
+| `integration_capture_test.go` | Integration prepare/intercept capture plumbing |
+| `inspect_test.go` | Payload capture into the inspector store, including suppression |
+| `stats_batch_test.go` | Usage-stat buffering and the 60s bulk flush |
+| `stream_error_test.go` | Mid-stream provider errors surfacing to the client |
+| `oauth_test.go` | OAuth-backed provider requests against a mock authorization server |
 
 ### 🌐 API (`internal/api/`)
 
 | File | Coverage |
 |---|---|
-| `rules_test.go` | Full CRUD (create/read/update/delete), validation (missing name/path rejected), downstream existence validation for `match_downstreams`, enabled-only toggle support, empty update rejection, format array fields in create/update |
-| `downstreams_test.go` | Full CRUD, API key masking in list responses (`***`), model add/remove operations, empty model ID rejection, not-found handling (404), `api_formats` handling |
-| `aliases_test.go` | Full CRUD with grouped view, missing field rejection, invalid downstream rejection, hot-switch activation, auto-deactivate sibling on activation, method not allowed (405), group delete with count response, not-found group handling (404) |
+| `rules_test.go` | Full CRUD, validation (missing name/path rejected), provider existence validation for `match_downstreams`, enabled-only toggle support, empty update rejection, format array fields, `pattern_models` |
+| `downstreams_test.go` | Full CRUD, API key masking in list responses (`***`), model add/remove, empty model ID rejection, not-found handling (404), `api_formats` handling, `is_enabled` toggle |
+| `aliases_test.go` | Full CRUD with grouped view, missing field rejection, invalid provider rejection, hot-switch activation, auto-deactivate sibling, method not allowed (405), group delete with count response, not-found group (404), route-mode updates and option reorder |
+| `plugin_packages_test.go` | Package listing, install/enable/delete, digest rejection |
+| `stats_test.go` | `/api/stats` range presets, bucketing, and per-model/per-provider/per-IP breakdowns |
+| `oauth_downstreams_test.go` | OAuth provider endpoints and token refresh |
+| `inspect_test.go` | Log inspector retrieval, eviction, capture-off 404 |
 
 ### 🔐 Middleware (`internal/middleware/`)
 
 | File | Coverage |
 |---|---|
-| `auth_test.go` | Passthrough when no password set, valid token allows access, wrong token returns 401, missing header returns 401, malformed token format rejected, runtime password update |
+| `auth_test.go` | Passthrough when no password set, valid token allows access, wrong token returns 401, missing header returns 401, malformed token format rejected, runtime password update, multi-session independence, login rate limiting |
 
 ### 🔌 Native conversion and JavaScript packages
 
 `internal/plugins/` tests cover built-in automatic API request/response conversion and SSE transforms. Custom traffic modifications use the JavaScript package runtime.
 
-`internal/jsplugins/` tests cover package manifests and validation, source digests, runtime hook effects, immutable inputs, feature requirements, lifecycle and collection behavior, and package management. Run both layers when changing plugin behavior:
+`internal/jsplugins/` tests cover package manifests and validation, source digests, runtime hook effects, immutable inputs, feature requirements, lifecycle and collection behavior, `config_schema` validation, KV storage, and package management. Run both layers when changing plugin behavior:
 
 ```bash
 go test ./internal/plugins/... ./internal/jsplugins/...
@@ -85,27 +102,21 @@ go test ./internal/plugins/... ./internal/jsplugins/...
 
 When authoring an external package, also run `tresor plugin lint <directory>` and package it with `tresor plugin pack`. These commands do not execute JavaScript and are not substitutes for installing the package into a test daemon and sending matching buffered and streaming requests. Exercise failure termination and cleanup as well as successful transforms. Verify hot reload by installing an updated version while the daemon runs: new requests should use it while in-flight requests finish on their pinned package. Use [Tresor-plugins](https://github.com/Ladbaby/Tresor-plugins) as examples for building your own fixtures. See the [Plugin System guide](/Tresor-docs/docs/dev/plugin-system).
 
+### 🎨 Icons and inspection (`internal/icons/`, `internal/inspect/`)
+
+| File | Coverage |
+|---|---|
+| `fetcher_test.go` | Icon fetch, cache reuse, and failure fallback |
+| `index_test.go` | CDN index parsing and refresh |
+| `patterns_test.go` | Model-ID → icon slug pattern matching |
+| `ratelimit_test.go` | Fetcher rate limiting |
+| `store_test.go` (`inspect`) | Bounded payload store, eviction order |
+
 ### 🌍 Proxy (`internal/proxy/`)
 
 | File | Coverage |
 |---|---|
-| `proxy_test.go` | Mode `none` returns nil (no proxy), `env` mode reads HTTPS_PROXY variable, `auto` mode fallback chain (registry → env → direct), `windows` mode registry reading with env fallback, environment variable cleanup between tests |
-
-## 🧬 Integration Test (`e2e/`)
-
-The E2E test (`//go:build integration` tag) starts a live daemon with a test configuration and validates:
-
-- Health check endpoint responds
-- Auth status/login endpoints
-- Rule CRUD operations (create, list, read, update, delete)
-- Default downstreams are seeded (3 providers)
-- User plugin listing excludes native converters and lists only enabled executable external packages
-- Alias group operations (create, activate, list)
-- Model add/remove on downstreams
-- Proxy routing (requests forwarded correctly)
-- Web UI accessibility
-- Model list endpoint aggregation
-- Runtime config endpoint
+| `proxy_test.go` | Mode `none` returns nil (no proxy), `env` mode reads `HTTPS_PROXY`, `auto` mode fallback chain (registry → env → direct), `windows` mode registry reading with env fallback, environment variable cleanup between tests |
 
 ## 🧩 Test Patterns
 

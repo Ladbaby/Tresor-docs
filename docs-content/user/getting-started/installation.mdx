@@ -85,34 +85,49 @@ The compiled binary has no runtime dependencies — it's a single executable tha
 
 ## 🚀 Quick Start
 
-### 1️⃣ Configure Your API Keys
+### 1️⃣ Pick Your Providers
 
-**If you used the setup script:**
+**The easiest path** is the web UI catalog: start the daemon, open the dashboard, and click <kbd>⟳ Fetch Providers</kbd> in the Providers tab. Pick your provider, paste your key, and you are done — the endpoint, formats, per-format paths, and any required plugin are configured for you. See [Install a provider from the catalog](/Tresor-docs/docs/user/web-ui#-fetch-providers--the-recommended-way).
 
-Edit `~/.config/tresor/config.yaml` to add your provider API keys:
+**From the CLI**, the same catalog is available without a browser:
+
+```bash
+tresor provider list            # see what is installable
+tresor provider install deepseek --api-key sk-...
+```
+
+**Or edit the YAML** if you prefer — for a private endpoint the catalog does not cover, or when you already have the exact values:
 
 ```yaml
 downstreams:
-  - id: openai-gpt4o
-    name: OpenAI GPT-4o
+  - id: openai
+    name: OpenAI
     base_url: https://api.openai.com
-    api_key: sk-proj-...   # Replace with your API key
+    api_formats: [openai]
+    auth:
+      type: api_key
+      api_key: sk-proj-...          # Replace with your API key
+    output_model_ids:
+      - gpt-4o
 
-  - id: anthropic-sonnet
-    name: Anthropic Claude Sonnet
+  - id: anthropic
+    name: Anthropic
     base_url: https://api.anthropic.com
-    api_key: sk-ant-...    # Replace with your API key
+    api_formats: [anthropic]
+    auth:
+      type: api_key
+      api_key: sk-ant-...           # Replace with your API key
+    output_model_ids:
+      - claude-sonnet-5
 ```
 
-**If you built from source:**
-
-Copy the example configuration and customize it:
+If you built from source, copy the example configuration first:
 
 ```bash
 cp config.example.yaml config.yaml
 ```
 
-Then edit `config.yaml` to add your provider API keys.
+Then edit `config.yaml` to add your provider credentials.
 
 ### 2️⃣ Start the Daemon
 
@@ -143,11 +158,13 @@ Configure your application's LLM client to use Tresor as the endpoint:
 base_url: http://127.0.0.1:11510
 ```
 
-Any request sent to Tresor is intercepted, routed to the appropriate downstream, and the response is returned — all transparently.
+Any request sent to Tresor is intercepted, routed to the appropriate provider, and the response is returned — all transparently.
 
 ### 4️⃣ Open the Web UI
 
-Navigate to `http://127.0.0.1:11510` in your browser to access the embedded dashboard. The web UI features a login screen (if `admin_password` is set), dark/light theme toggle, and tabs for managing downstreams, aliases, rules, settings, and an about panel.
+Navigate to `http://127.0.0.1:11510` in your browser to access the embedded dashboard. The web UI features a login screen (if `admin_password` is set), a dark/light theme toggle, and tabs for usage statistics, providers, aliases, rules, settings, request logs, and an about panel.
+
+From here, <kbd>⟳ Fetch Providers</kbd> in the Providers tab is the quickest way to add more providers later.
 
 ## 📂 Config File Locations
 

@@ -14,17 +14,17 @@ GLM models can be added to Tresor via API key authentication. The general API an
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but requires more manual operations.
+    In the "Providers" tab, click <kbd>⟳ Fetch Providers</kbd> and install **Z.AI GLM API**. Then select it and enter a key from the API Keys management page linked in [Z.AI's quick-start](https://docs.z.ai/guides/overview/quick-start).
 
-    In the "Downstreams" tab:
+    The recipe already sets the OpenAI request path that the general API requires.
 
-    - Click <kbd>+ Add Provider</kbd> if Z.AI is not already listed.
-    - Enter `Z.AI` or any name you like.
-    - Under "API Formats", select only <kbd>OpenAI</kbd> for the general API.
-    - Under "Authentication", select <kbd>API key</kbd> and enter a key from the API Keys management page linked in [Z.AI's quick-start](https://docs.z.ai/guides/overview/quick-start).
-    - Under "API Host", enter `https://api.z.ai`.
-    - Click <kbd>Advanced</kbd> and set the OpenAI per-format request path to `/api/paas/v4/chat/completions`.
-    - Under "Models", click <kbd>Fetch Models</kbd>. If discovery is unavailable, manually add the exact GLM model IDs shown in your console.
+    Under "Models", click <kbd>Fetch Models</kbd>. If discovery is unavailable, manually add the exact GLM model IDs shown in your console.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+    ```bash
+    tresor provider install zai-glm-api --api-key ...
+    tresor provider install zai-glm-coding-plan --api-key ...
+    ```
   </TabItem>
   <TabItem value="config" label="config.yaml">
     Editing YAML is less intuitive, but requires fewer manual operations.
@@ -32,7 +32,7 @@ GLM models can be added to Tresor via API key authentication. The general API an
     Replace the API key and model ID placeholders with values from your Z.AI console.
 
     ```yaml title="~/.config/tresor/config.yaml"
-    # Other settings omitted. Add this entry to your existing downstreams list.
+    # Other settings omitted. Add this entry to your existing providers list.
     downstreams:
       - id: zai
         name: Z.AI
@@ -55,7 +55,9 @@ GLM models can be added to Tresor via API key authentication. The general API an
 
 ## GLM Coding Plan
 
-Create a separate downstream for the Coding Plan. In the Web UI, select **OpenAI**, **OpenAI Responses**, and **Anthropic**, use `https://api.z.ai` as the API host, and set these request paths under **Advanced**:
+The Coding Plan is a **separate provider entry** — the catalog carries it as **Z.AI GLM Coding Plan**. Install it from <kbd>⟳ Fetch Providers</kbd> (or `tresor provider install zai-glm-coding-plan`) and use the credentials issued for your Coding Plan, not an unrelated general API key.
+
+It uses the same API host with different request paths, all supplied by the recipe:
 
 | Format | Per-format request path |
 |---|---|
@@ -63,7 +65,7 @@ Create a separate downstream for the Coding Plan. In the Web UI, select **OpenAI
 | OpenAI Responses | `/api/v1/responses` |
 | Anthropic | `/api/anthropic/v1/messages` |
 
-Use the credentials issued for your Coding Plan, not an unrelated general API key. The equivalent YAML entry is:
+The equivalent YAML entry is:
 
 ```yaml
 downstreams:

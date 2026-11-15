@@ -5,7 +5,9 @@ description: Understanding the Tresor YAML configuration file
 
 # ⚙️ Configuration Basics
 
-Tresor is configured entirely via a single YAML file. All settings, downstreams, rules, and aliases live in one portable file that can be version-controlled and shared across environments.
+Tresor is configured entirely via a single YAML file. All settings, providers, rules, and aliases live in one portable file that can be version-controlled and shared across environments.
+
+> 💡 **You do not need to write this file by hand.** The web UI's <kbd>⟳ Fetch Providers</kbd> button installs providers from an online catalog and writes the YAML for you. See the [Web UI guide](/Tresor-docs/docs/user/web-ui#-fetch-providers--the-recommended-way). This page documents the file for people who prefer editing it, or who need to understand what the UI produced.
 
 ## 📐 Config File Structure
 
@@ -27,7 +29,7 @@ admin_password: "admin"               # Optional Bearer token for admin API auth
 proxy_api_keys:                        # Optional: require clients to authenticate
   - sk-proxy-123                       # Clients send "Authorization: Bearer sk-proxy-123"
 
-# Outbound proxy mode for downstream requests.
+# Outbound proxy mode for provider requests.
 # "auto" (default): Windows system proxy > env vars (HTTP_PROXY/HTTPS_PROXY) > direct
 # "env": Environment variables only
 # "windows": Windows registry proxy + env fallback
@@ -35,22 +37,25 @@ proxy_api_keys:                        # Optional: require clients to authentica
 proxy_mode: "auto"
 
 # Default dashboard tab on page load or refresh.
-# Values: downstreams, aliases, rules, settings, about
+# Values: dashboard, downstreams (Providers tab), aliases, rules, settings, about
 default_tab: "downstreams"
 
 # Request log verbosity: debug, info, warn, error (default: info)
 log_level: "info"
 
-# Capture the raw incoming request body and the raw downstream response body
+# Capture the raw incoming request body and the raw provider response body
 # for the most recent 100 requests in memory, and expose them via the Web UI
 # Logs tab (click any row to inspect). The capture is taken **before** any
 # plugin runs, so the inspector shows the original client payload and the
-# original downstream response, not the post-pipeline output. Disabled by
-# default because it adds a small per-request memory cost (capped at ~1 MiB
-# per direction). Persisted to YAML so the choice survives daemon restarts.
+# original provider response, not the post-pipeline output.
+#
+# Capture also feeds the Dashboard: token counts and cache hit rate are parsed
+# from the captured response body, so with capture disabled the Dashboard shows
+# N/A instead of numbers. Disabled by default because it adds a small
+# per-request memory cost (each direction is capped at 16 MiB).
 capture_payloads: false
 
-# Automatically retry requests when the downstream LLM returns an empty
+# Automatically retry requests when the provider LLM returns an empty
 # response (HTTP 200 OK but no content generated). Retries up to 3 times
 # with exponential backoff. Thinking/reasoning-only responses are treated
 # as empty. Disabled by default.
@@ -61,13 +66,22 @@ retry_on_empty: false
 # Tilde (~) is expanded to the user's home directory.
 icon_cache_dir: "~/.config/tresor/tresor-icons/"
 
-# Downstream LLM providers
+# Trusted local JavaScript plugins. Defaults to <db_dir>/tresor-plugins.
+plugin_cache_dir: "~/.config/tresor/tresor-plugins/"
+
+# Cache for the online provider catalog (installable provider definitions).
+# Defaults to <db_dir>/tresor-providers.
+provider_cache_dir: "~/.config/tresor/tresor-providers/"
+
+# LLM providers
 downstreams:
   - id: openai
     name: OpenAI
     api_formats: [openai]
     base_url: https://api.openai.com
-    api_key: ""                          # Set your API key here, e.g. sk-...
+    auth:
+      type: api_key
+      api_key: ""                        # Set your API key here, e.g. sk-...
     output_model_ids:                    # Known output models for this provider
       - gpt-4o
       - gpt-4o-mini
@@ -76,16 +90,20 @@ downstreams:
     name: OpenAI Responses
     api_formats: [openai_responses]
     base_url: https://api.openai.com
-    api_key: ""                          # Set your API key here
-    output_model_ids:                    # Known output models for this provider
+    auth:
+      type: api_key
+      api_key: ""
+    output_model_ids:
       - gpt-5.5
 
   - id: anthropic
     name: Anthropic
     api_formats: [anthropic]
     base_url: https://api.anthropic.com
-    api_key: ""                          # Set your API key here
-    output_model_ids:                    # Known output models for this provider
+    auth:
+      type: api_key
+      api_key: ""
+    output_model_ids:
       - claude-sonnet-5
       - claude-haiku-4-5
 
@@ -93,21 +111,27 @@ downstreams:
     name: Google Gemini
     api_formats: [gemini]
     base_url: https://generativelanguage.googleapis.com
-    api_key: ""                          # Set your API key here
-    output_model_ids:                    # Known output models for this provider
+    auth:
+      type: api_key
+      api_key: ""
+    output_model_ids:
       - gemini-3.5-flash
       - gemini-3.0-pro
 
 # Routing rules (OPTIONAL) — customize forwarding with transform pipelines.
 # Rules are NOT required for normal forwarding: model resolution uses aliases and
-# downstream output_model_ids automatically. Rules only add plugin pipelines;
-# they never override the resolved downstream. Multiple rules can match a single
+# provider output_model_ids automatically. Rules only add plugin pipelines;
+# they never override the resolved provider. Multiple rules can match a single
 # request; their pipelines are concatenated in priority order.
 #
 # Matching criteria (all optional, OR logic):
+#   pattern_models: list of model IDs to match (OR within the list)
 #   match_format: input request formats (e.g. [openai, anthropic])
-#   match_downstream_format: downstream API formats
-#   match_downstreams: downstream IDs to match against
+#   match_downstream_format: provider API formats
+#   match_downstreams: provider IDs to match against
+#
+# pattern_model (single string) is still accepted for backward compatibility,
+# but pattern_models (a list) is the recommended format.
 #
 # Priority: exact path+model > exact path > wildcard path (*)
 #
@@ -123,16 +147,20 @@ downstreams:
 
 # Model aliases — group by input model, list output options
 # Groups are ordered by array position; web UI supports drag-and-drop reordering.
+# route_mode: default (activated option), load_balance, or fallback.
 aliases:
 # Example: regex alias to match all Claude models, and re-route to gpt-5.5
   - input_model_id: "claude-.*"
     is_regex: true
+    announced_names:                     # concrete IDs this pattern exposes in /v1/models
+      - claude-sonnet-5
     options:
       - id: alias-claude-wildcard
         downstream_id: openai-responses
         output_model_id: gpt-5.5
 
   - input_model_id: claude-opus-4-8
+    route_mode: default
     options:
       - id: alias-gpt4o-openai
         downstream_id: openai
@@ -143,6 +171,7 @@ aliases:
         output_model_id: claude-sonnet-5
 
   - input_model_id: claude-fable-5
+    route_mode: default
     options:
       - id: alias-gemini-google
         downstream_id: gemini
@@ -159,63 +188,120 @@ aliases:
 | `admin_password` | string | 🔐 Optional password for admin API and web UI. Creates a cookie-based session on login (persistent across restarts). CLI commands use the raw password as Bearer token for backwards compatibility. |
 | `proxy_mode` | string | Outbound proxy mode: `auto`, `env`, `windows`, or `none` |
 | `proxy_api_keys` | list | 🔑 Optional Bearer tokens that client requests must include |
-| `default_tab` | string | Default web UI tab: `downstreams`, `aliases`, `rules`, `settings`, or `about` |
+| `default_tab` | string | Default web UI tab: `dashboard`, `downstreams` (the Providers tab), `aliases`, `rules`, `settings`, or `about` |
 | `log_level` | string | Request log verbosity: `debug`, `info`, `warn`, or `error` (default: `info`) |
-| `capture_payloads` | bool | Capture raw request/response bodies for the Logs inspector (default: `false`). When enabled, the most recent 100 requests are stored in memory and accessible via the Logs tab's "Inspect" action. |
+| `capture_payloads` | bool | Capture raw request/response bodies for the Logs inspector and Dashboard token statistics (default: `false`). When enabled, the most recent 100 requests are stored in memory. |
 | `icon_cache_dir` | string | Directory for cached model icon SVGs (fetched from CDN at runtime). Defaults to `<db_dir>/tresor-icons/` if empty. `~` expands to home directory. |
-| `retry_on_empty` | bool | Automatically retry requests when the downstream returns HTTP 200 but produces no content (default: `false`). Retries up to 3 times with exponential backoff. Thinking/reasoning-only responses are treated as empty. Retries are transparent to the client. |
+| `plugin_cache_dir` | string | Trusted local JavaScript plugin packages and active versions. Defaults to `<db_dir>/tresor-plugins/`. |
+| `provider_cache_dir` | string | Cached provider catalog index. Defaults to `<db_dir>/tresor-providers/`. Safe to delete — it is refetched. |
+| `retry_on_empty` | bool | Automatically retry requests when the provider returns HTTP 200 but produces no content (default: `false`). Retries up to 3 times with exponential backoff. Thinking/reasoning-only responses are treated as empty. Retries are transparent to the client. |
 
 ## 🌐 Proxy Settings
 
 | Field | Type | Description |
 |---|---|---|
-| `proxy_mode` | string | Outbound proxy mode: `auto`, `env`, `windows`, or `none` |
-| `proxy_api_keys` | list | 🔑 Optional Bearer tokens that client requests must include |
-| `default_tab` | string | Default web UI tab: `downstreams`, `aliases`, `rules`, `settings`, or `about` |
-| `log_level` | string | Request log verbosity: `debug`, `info`, `warn`, or `error` (default: `info`) |
+| `proxy_mode` | string | Outbound proxy mode. `auto` — Windows system proxy, then `HTTP_PROXY`/`HTTPS_PROXY`, then direct. `env` — environment variables only. `windows` — registry proxy with an env fallback. `none` — direct connection. |
+| `proxy_api_keys` | list | 🔑 Optional Bearer tokens that client requests must include. When set, clients send `Authorization: Bearer <key>` (or `x-api-key`), and Tresor strips that header before forwarding. Leave empty to accept all traffic. |
 
-## 🔌 Downstream `api_formats`
+## 🔌 Provider Fields
 
-The `api_formats` field declares which API protocol(s) a downstream speaks. Four formats are supported:
+A provider (`downstreams` entry) describes one endpoint.
+
+| Field | Required | Description |
+|---|---|---|
+| `id` | Yes | Unique identifier, referenced by aliases and rule filters |
+| `name` | Yes | Display name in the UI |
+| `base_url` | Yes | API host |
+| `api_formats` | Yes | Which API protocol(s) the provider speaks (see below) |
+| `auth` | Yes | `{type: api_key, api_key: …}` or `{type: oauth, flow: …}` |
+| `output_model_ids` | No | Models this provider can serve. Required for direct routing |
+| `is_enabled` | No | `false` hides the provider and its models "as if deleted" (default: enabled) |
+| `format_urls` | No | Per-format base URL override |
+| `format_paths` | No | Per-format request path override |
+| `icon` | No | CDN icon slug (set automatically by provider recipes) |
+| `plugins` | No | Provider-owned plugin steps. Applied after automatic format translation and before matched rules |
+
+:::tip Installing instead of hand-writing
+`tresor provider install <id>` creates this block, installs the plugins it needs, and creates its aliases in one step. See the [CLI reference](/Tresor-docs/docs/user/cli-reference#provider-install).
+:::
+
+## 🔌 Provider `api_formats`
+
+The `api_formats` field declares which API protocol(s) a provider speaks. Four formats are supported:
 
 - `openai` — OpenAI Chat Completions (`/v1/chat/completions`)
 - `anthropic` — Anthropic Messages (`/v1/messages`)
 - `openai_responses` — OpenAI Responses API (`/v1/responses`)
 - `gemini` — Google Gemini generateContent (`/v1beta/models/{model}:generateContent`)
 
-This enables **auto-translation**: when a request arrives in a format that doesn't match the downstream's declared format, Tresor automatically inserts the appropriate format converter into the pipeline — no explicit rule needed.
+This enables **auto-translation**: when a request arrives in a format that doesn't match the provider's declared format, Tresor automatically inserts the appropriate format converter into the pipeline — no explicit rule needed.
 
-For example, if a downstream declares `api_formats: [anthropic]` and receives a request at `/v1/chat/completions` (OpenAI format), Tresor automatically prepends the `openai2anthropic` transformer. Similarly, if a downstream declares `api_formats: [openai_responses]` and receives an OpenAI Chat Completions request, the `openai2responses` transformer is inserted automatically.
+For example, if a provider declares `api_formats: [anthropic]` and receives a request at `/v1/chat/completions` (OpenAI format), Tresor automatically prepends the `openai2anthropic` transformer. Similarly, if a provider declares `api_formats: [openai_responses]` and receives an OpenAI Chat Completions request, the `openai2responses` transformer is inserted automatically.
+
+## 🔐 Provider `auth`
+
+| `auth.type` | Fields |
+|---|---|
+| `api_key` (default) | `api_key` |
+| `oauth` | `flow` (`device` or `auth_code`), endpoint URLs, `client_id`, `scopes`, redirect settings, and optional policy flags |
+
+OAuth tokens are stored in SQLite, never in the YAML file. Optional `extra_headers` sends declared headers on every LLM request; a header value may be a literal, a claim copied from the access token, or a template over host variables.
+
+`wire` names a **provider dialect** — a plugin package that reproduces a specific vendor client's request shaping (body fingerprinting, correlation headers, version-pinned identity, model discovery). Some backends reject anything that does not match their reference client. A dialect that this build does not have is reported as a diagnostic rather than blocking startup.
+
+Provider recipes set all of this for you. Configure it by hand only for a vendor the catalog does not cover.
 
 ## 🔌 Optional JavaScript pipelines
 
 Use JavaScript plugins to customize request bodies, headers, paths, queries, responses, and streaming events.
-Write your own transformations or get inspiration from the examples in [Ladbaby/Tresor-plugins](https://github.com/Ladbaby/Tresor-plugins). 
-Install packages via **Rules > Plugins**, `tresor plugin install-url`, or `tresor plugin install`, then add their IDs to matching rules.
+Write your own transformations or get inspiration from the examples in [Ladbaby/Tresor-plugins](https://github.com/Ladbaby/Tresor-plugins).
+Install packages from **Rules > Plugins** in the web UI, or with `tresor plugin install-url` / `tresor plugin install`, then add their IDs to matching rules.
 
-Packages support **hot reload**: install and enable a new version without restarting the daemon. 
+Packages support **hot reload**: install and enable a new version without restarting the daemon.
 
 See the [Plugin System guide](/Tresor-docs/docs/dev/plugin-system) for installation, pipeline composition, and authoring.
 
-## 🏷️ Alias Option Fields
+## 🏷️ Alias Group Fields
+
+Group-level fields (set on the alias group, not individual options):
+
+| Field | Required | Description |
+|---|---|---|
+| `input_model_id` | Yes | Client-facing model name, or a regex pattern when `is_regex` is set |
+| `is_regex` | No | Treat `input_model_id` as a regular expression pattern (default: `false`) |
+| `route_mode` | No | `default`, `load_balance`, or `fallback` (default: `default`) |
+| `announced_names` | No | Concrete model IDs a regex group exposes in `/v1/models` |
 
 Each alias option within a group has these fields:
 
 | Field | Required | Description |
 |---|---|---|
 | `id` | Yes | Unique identifier for this alias option |
-| `downstream_id` | Yes | Which downstream provider to forward to |
+| `downstream_id` | Yes | Which provider to forward to |
 | `output_model_id` | Yes | The model name to use when forwarding |
 
-Group-level fields (set on the alias group, not individual options):
+When `is_regex: true`, the group's `input_model_id` is a Go regular expression pattern. Requests whose model name matches the pattern are routed through this alias.
 
-| Field | Required | Description |
-|---|---|---|
-| `is_regex` | No | Treat `input_model_id` as a regular expression pattern (default: `false`) |
+`route_mode` controls how a group with multiple options picks one:
 
-When `is_regex: true`, the group's `input_model_id` is a Go regular expression pattern. Requests whose model name matches the pattern are routed through this alias. 
+- **`default`** — exactly one option is active; switching is a click in the web UI
+- **`load_balance`** — new conversations are spread across the group's options
+- **`fallback`** — start at the first option; move down the list on network errors and HTTP 408 / 429 / 5xx
 
-Alias groups are ordered by their position in the YAML array. In the web UI, groups can be reordered via drag-and-drop.
+Load Balance and Fallback pin a conversation to its chosen option for about an hour, so one conversation does not hop between backends mid-thread.
+
+Alias groups are ordered by their position in the YAML array. In the web UI, groups can be reordered via drag-and-drop, and options within a group via the ↑ / ↓ buttons.
+
+## 📦 Provider Catalog Settings
+
+The catalog is an online index of installable provider definitions, cached beside the database. There is deliberately no compiled-in copy: a baked-in seed would be a second definition that silently diverges from what is actually published.
+
+| Setting | Effect |
+|---|---|
+| `TRESOR_PROVIDER_CATALOG=<url>` | Use a different index (mirror, internal fork) |
+| `TRESOR_PROVIDER_CATALOG=off` | Disable the catalog entirely, for air-gapped or audited deployments |
+
+With the catalog disabled or unreachable, the provider list is empty but answerable — the UI reports *why* rather than looking like there are no providers.
 
 ## 🔄 Upsert on Startup
 
@@ -227,6 +313,6 @@ On startup, Tresor **upserts** YAML data into SQLite:
 
 ## ↩️ YAML Write-Back
 
-Every mutation made via the web UI or admin API (creating, updating, or deleting downstreams, aliases, or rules) triggers an **atomic write back** to the YAML config file. This keeps the config file in sync with runtime state — no manual editing needed after initial setup.
+Every mutation made via the web UI or admin API (creating, updating, or deleting providers, aliases, or rules) triggers an **atomic write back** to the YAML config file. This keeps the config file in sync with runtime state — no manual editing needed after initial setup.
 
 The write-back uses a tmp-file-plus-rename pattern for atomicity, so you never see a partially written config. ✨

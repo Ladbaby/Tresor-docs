@@ -14,16 +14,14 @@ Tencent HY models can be added to Tresor via API key authentication. Older Hunyu
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but requires more manual operations.
+    In the "Providers" tab, click <kbd>⟳ Fetch Providers</kbd> and install **Tencent HY**. Then select it and enter a key from **TokenHub API Key Management** under **Authentication**. Migrated models require replacement TokenHub credentials, not an old Hunyuan key.
 
-    In the "Downstreams" tab:
-
-    - Click <kbd>+ Add Provider</kbd> if Tencent is not already listed.
-    - Enter `Tencent HY` or any name you like.
-    - Under "API Formats", select <kbd>OpenAI</kbd>.
-    - Under "Authentication", select <kbd>API key</kbd> and enter a key from **TokenHub API Key Management**. Migrated models require replacement TokenHub credentials, not an old Hunyuan key.
-    - Under "API Host", enter `https://tokenhub.tencentmaas.com`.
-    - Under "Models", click <kbd>Fetch Models</kbd>. If discovery is unavailable, manually add the exact model ID displayed under TokenHub **Online Inference** or on the model-detail page.
+    Under "Models", click <kbd>Fetch Models</kbd>. If discovery is unavailable, manually add the exact model ID displayed under TokenHub **Online Inference** or on the model-detail page.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+    ```bash
+    tresor provider install tencent-hy --api-key ...
+    ```
   </TabItem>
   <TabItem value="config" label="config.yaml">
     Editing YAML is less intuitive, but requires fewer manual operations.
@@ -31,7 +29,7 @@ Tencent HY models can be added to Tresor via API key authentication. Older Hunyu
     Replace `YOUR-TOKENHUB-API-KEY` and `YOUR-HY-MODEL-ID` with the credentials and exact model ID from your TokenHub invocation page.
 
     ```yaml title="~/.config/tresor/config.yaml"
-    # Other settings omitted. Add this entry to your existing downstreams list.
+    # Other settings omitted. Add this entry to your existing providers list.
     downstreams:
       - id: tencent
         name: Tencent HY

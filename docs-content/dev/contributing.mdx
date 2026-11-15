@@ -28,9 +28,9 @@ go test ./...
 # Single package
 go test ./internal/engine/...
 
-# E2E integration (requires running daemon)
-./tresor.exe run --config config.yaml &
-go test -tags=integration ./e2e/...
+# E2E integration — the suite launches its own isolated daemons
+go build -o /tmp/tresor-e2e.exe .
+TRESOR_TEST_BINARY=/tmp/tresor-e2e.exe go test -tags=integration ./e2e/... -count=1
 ```
 
 See the [/Tresor-docs/docs/dev/testing](/Tresor-docs/docs/dev/testing) page for the full verification sequence.
@@ -48,10 +48,10 @@ Build custom traffic modifications as JavaScript API V2 packages: transform requ
 
 > Automatic API format conversion is handled by the native Go layer.
 
-1. Create a package directory with `manifest.json` (`api_version: 2`) and a CommonJS JavaScript entry file.
-2. Implement the needed synchronous hooks using [`internal/jsplugins/api.d.ts`](https://github.com/Ladbaby/Tresor/blob/main/internal/jsplugins/api.d.ts). Do not add user configuration or logging capabilities.
+1. Create a package directory with `manifest.json` and a CommonJS JavaScript entry file.
+2. Implement the needed synchronous hooks using [`internal/jsplugins/api.d.ts`](https://github.com/Ladbaby/Tresor/blob/main/internal/jsplugins/api.d.ts). Declare every host module you import in `requires`; if you need per-instance settings, describe them in `config_schema` rather than reading environment variables or globals.
 3. Run `tresor plugin lint <directory>` and `tresor plugin pack <directory> --output <new-file>`; neither executes source.
-4. Install into a test daemon with `tresor plugin install <directory>` and add the plugin ID to a matching routing rule.
+4. Install into a test daemon with `tresor plugin install <directory>`, then attach it to a matching routing rule.
 5. Test buffered and streaming requests, malformed inputs, failure termination, and cleanup. Bump the manifest version for changed published source.
 
 See the [Plugin System guide](/Tresor-docs/docs/dev/plugin-system) for the native/JS boundary, lifecycle, packaging, and runtime limitations.
@@ -60,9 +60,11 @@ See the [Plugin System guide](/Tresor-docs/docs/dev/plugin-system) for the nativ
 
 The web UI source files are in `internal/api/web/`:
 
-- `index.html` — Page structure and tab content (downstreams, aliases, rules, settings, about)
+- `index.html` — Page structure and tab content (Dashboard, Providers, Aliases, Rules, Settings, Logs, About)
 - `style.css` — Styling and responsive layout
 - `app.js` — Application logic, API calls, dynamic rendering, login screen, theme toggle
+- `sse-reassembler.js` — SSE stream reassembly for the Logs inspector, with its own test file
+- `content-normalise.js`, `wrapper-detect.js` — Display normalization for captured payloads
 
 The embedded files are compiled into the binary via `//go:embed web/*` in `internal/api/embed.go`. After editing, rebuild the binary.
 
@@ -99,6 +101,14 @@ npm run serve
 - Use `<Tabs>` and `<TabItem>` for platform-specific instructions
 - Link between related pages using absolute paths with the full site path (e.g., `/Tresor-docs/docs/user/configuration`)
 - Keep user docs focused on _what_ and _why_; keep developer docs focused on _how_
+
+## 🧩 Adding a Provider
+
+Provider support is **data, not code**. A provider recipe (`tresor-provider-v1`) lives in [Ladbaby/Tresor-providers](https://github.com/Ladbaby/Tresor-providers), which publishes the `index.json` the catalog reads. To add one:
+
+1. Write a JSON recipe declaring the endpoint, API formats, per-format URLs/paths, auth shape, and models.
+2. Add it to the repository index and publish it. There is no baked-in seed in the binary — a compiled-in catalog would be a second definition that silently diverges from the published one.
+3. Verify the install flow against a local daemon: `tresor provider install <id> --api-key ...`, then confirm the provider works through the gateway.
 
 ## 📬 Pull Request Process
 

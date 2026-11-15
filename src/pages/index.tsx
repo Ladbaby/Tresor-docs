@@ -83,7 +83,7 @@ function HomePage() {
         {/* Features */}
         <h2 style={{fontSize: '1.5rem', fontWeight: 700, marginBottom: '24px'}}>Key Features</h2>
         <div style={{display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center', width: '100%', marginBottom: '40px'}}>
-          <FeatureCard icon="🔄" title="Protocol Translation" description="Convert between OpenAI and Anthropic formats transparently." />
+          <FeatureCard icon="🔄" title="Protocol Translation" description="Convert between API formats transparently." />
           <FeatureCard icon="⚡" title="Auto-Translation" description="Automatically inserts format converters based on downstream API type." />
           <FeatureCard icon="🛤️" title="Per-Path Routing" description="Route different API paths to different providers." />
           <FeatureCard icon="🏷️" title="Model Aliasing" description="Map one model name to another. Hot-switch backends without restarting." />

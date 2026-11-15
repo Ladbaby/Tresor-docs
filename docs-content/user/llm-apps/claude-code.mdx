@@ -1,6 +1,6 @@
 ---
 title: Claude Code
-description: Point Claude Code CLI or VS Code extension at Tresor and route every Claude model name to DeepSeek, MiniMax, llama.cpp, or any other configured downstream.
+description: Point Claude Code CLI or VS Code extension at Tresor and route every Claude model name to DeepSeek, MiniMax, llama.cpp, or any other configured provider.
 ---
 
 import Tabs from '@theme/Tabs';
@@ -9,7 +9,7 @@ import TabItem from '@theme/TabItem';
 # Claude Code
 
 [Claude Code](https://code.claude.com/docs/en/overview) is Anthropic's official CLI agent, which also has a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code).
-By pointing it at a running Tresor instance, you can keep the Anthropic client experience while **hot-switching** the underlying model between Anthropic, DeepSeek, MiniMax, a local `llama.cpp` server, or any other configured downstream — all from the web UI.
+By pointing it at a running Tresor instance, you can keep the Anthropic client experience while **hot-switching** the underlying model between Anthropic, DeepSeek, MiniMax, a local `llama.cpp` server, or any other configured provider — all from the web UI.
 
 No need to worry about the different API format underlying model is using, Tresor will **auto-translate** between the Anthropic API (Claude Code) to other API formats (e.g., gpt-5.5 using OpenAI Responses).
 
@@ -27,26 +27,27 @@ There are two ways to prepare Tresor:
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but require more manual operations.
+    Web UI is more intuitive, but requires more manual operations.
 
-    1. In "Downstreams" tab
+    1. In "Providers" tab
 
-        - Click <kbd>+ Add Provider</kbd> to add the LLM provider you are about to use.
+        - Click <kbd>⟳ Fetch Providers</kbd> and install the provider you are about to use. Then paste its API key.
+        - If the provider is not in the catalog, click <kbd>+ Add Provider</kbd> and fill the form in by hand.
     2. In "Aliases" tab
 
         - Click <kbd>+ New Alias Group</kbd>
             - Input Model ID: `claude-opus.*`
             - Checked "Regex Pattern"
-            - Select the Downstream and Output Model IDs you added previously.
+            - Select the Provider and Output Model IDs you added previously.
         - Repeat the above add new alias group process to add `claude-sonnet.*` and `claude-haiku.*`
     3. In "Settings" tab
 
         - Click <kbd>+ Add API Key</kbd> under "Proxy Authentication" section (e.g, `sk-proxy-123`). Copy it, and we are about to fill it into `ANTHROPIC_AUTH_TOKEN` in the following section.
   </TabItem>
   <TabItem value="config" label="config.yaml">
-    Editing yaml is less intuitive, but require less manual operations.
+    Editing YAML is less intuitive, but requires fewer manual operations.
 
-    The following example `config.yaml` uses 3 downstream providers.
+    The following example `config.yaml` uses 3 providers.
     Replace them based on your actual providers.
 
     ```yaml title="~/.config/tresor/config.yaml"
@@ -231,24 +232,24 @@ There are two ways to prepare Tresor:
   </TabItem>
 </Tabs>
 
-Claude Code will send the model name you set in `ANTHROPIC_MODEL` to Tresor, which will resolve it through the matching `aliases` entry and forward the request to the **active** downstream for that alias.
+Claude Code will send the model name you set in `ANTHROPIC_MODEL` to Tresor, which will resolve it through the matching `aliases` entry and forward the request to the **active** provider for that alias.
 
 You can even switch the model in Claude Code to Opus, Sonnet, or Haiku via `/model` command: they will be matched by the regex wildcard alias `claue-opus.*`, `claude-sonnet.*`, and `claue-haiku.*`, and mapped to the model you specify in the Aliases tab.
 
 ## 4. Hot-switch from the web UI
 
 Open `http://127.0.0.1:11510` in a browser, go to the **Aliases** tab, and click any sibling option card to make it active.
-Claude Code's *next* request will be routed to the new downstream — no restart of either Tresor or Claude Code is required. 🎉
+Claude Code's *next* request will be routed to the new provider — no restart of either Tresor or Claude Code is required. 🎉
 
 For example, flip `claude-sonnet` from `deepseek-flash` to `MiniMax-M2.7` with a single click, and the agent immediately starts using MiniMax on the following turn.
 
 ## 5. Using Web Search in Claude Code
 
-Tresor is fully API-compatible with the Anthropic Messages endpoint, so the **Web Search** tool works the same way it does with the official Anthropic API: when Claude Code's model decides a question needs fresh information, it invokes the Web Search tool and the search runs through the active downstream provider.
+Tresor is fully API-compatible with the Anthropic Messages endpoint, so the **Web Search** tool works the same way it does with the official Anthropic API: when Claude Code's model decides a question needs fresh information, it invokes the Web Search tool and the search runs through the active provider.
 
-If the active downstream is DeepSeek, the search and the summarising LLM call both go through DeepSeek, so each search may incur extra token cost (one extra LLM call to summarise the retrieved pages).
+If the active provider is DeepSeek, the search and the summarising LLM call both go through DeepSeek, so each search may incur extra token cost (one extra LLM call to summarise the retrieved pages).
 
-If the active downstream is a local `llama.cpp` server, Web Search is not available unless that backend exposes the tool itself.
+If the active provider is a local `llama.cpp` server, Web Search is not available unless that backend exposes the tool itself.
 
 
 ## 🔧 Troubleshooting
@@ -256,7 +257,7 @@ If the active downstream is a local `llama.cpp` server, Web Search is not availa
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `401 Unauthorized` from Tresor | `proxy_api_keys` is set but `ANTHROPIC_AUTH_TOKEN` doesn't match | Set `ANTHROPIC_AUTH_TOKEN` to one of the keys in `proxy_api_keys`, or empty the list in `config.yaml` |
-| `404 model not found` from Tresor | Alias exists but the chosen downstream isn't reachable | Open **Logs**, click the failing row, check the downstream error. Confirm `base_url` and that the local `llama-server` is up |
+| `404 model not found` from Tresor | Alias exists but the chosen provider isn't reachable | Open **Logs**, click the failing row, check the provider error. Confirm `base_url` and that the local `llama-server` is up |
 | Responses come back from the wrong model | An alias is missing or matched a different regex | In the **Aliases** tab, verify the active card for the input model; regex aliases need `is_regex: true` |
 
 ## 📚 See also

@@ -1,5 +1,6 @@
 ---
 title: DeepSeek
+description: Add DeepSeek models to Tresor via the provider catalog or YAML.
 ---
 
 import Tabs from '@theme/Tabs';
@@ -13,20 +14,19 @@ DeepSeek models can be added to Tresor via API key authentication.
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but require more manual operations.
+    In the "Providers" tab, click <kbd>⟳ Fetch Providers</kbd> and install **DeepSeek**. Then select it and paste the API key you obtained from [DeepSeek official website](https://platform.deepseek.com/) (usually starts with `sk-`) under **Authentication**.
 
-    In "Downstreams" tab
+    The recipe already declares all three API formats, including the Anthropic sub-path — no per-format URL needs to be typed.
 
-        - If DeepSeek does not appear in the list of providers, click <kbd>+ Add Provider</kbd>.
-        - Enter `DeepSeek` or anything you like as the provider name.
-        - Under "API Formats", select <kbd>OpenAI</kbd>, <kbd>OpenAI Responses</kbd>, and <kbd>Anthropic</kbd>.
-        - Under "Authentication", select <kbd>API key</kbd>, and enter the API key you obtained from [DeepSeek official website](https://platform.deepseek.com/) (usually starts with `sk-`).
-        - Under "API Host", enter `https://api.deepseek.com`.
-        - Click <kbd>Advanced</kbd>. Under "Per-format URLs", set the Anthropic entry to `https://api.deepseek.com/anthropic`.
-        - Finally, under "Models", click <kbd>⟳ Fetch Models</kbd>, and add the models you need.
+    Under **Models**, click <kbd>⟳ Fetch Models</kbd>, and add the models you need.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+    ```bash
+    tresor provider install deepseek --api-key sk-...
+    ```
   </TabItem>
   <TabItem value="config" label="config.yaml">
-    Editing yaml is less intuitive, but require less manual operations.
+    Editing YAML is less intuitive, but requires fewer manual operations.
 
     Replace `sk-YOUR-DEEPSEEK-API-KEY` with the API key you obtained from [DeepSeek official website](https://platform.deepseek.com/).
     ```yaml title="~/.config/tresor/config.yaml"

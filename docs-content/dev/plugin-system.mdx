@@ -1,6 +1,6 @@
 ---
 title: Plugin System
-description: Built-in API conversion and opt-in JavaScript API V2 transformation packages
+description: Built-in API conversion and opt-in JavaScript transformation packages (API V2 and V3)
 ---
 
 # 🔌 Plugin System
@@ -12,7 +12,7 @@ Tresor's JavaScript plugin system lets you build **custom traffic modifications*
 - Modify request headers, paths, queries, and bodies—for example, inject instructions or reshape messages and tool data.
 - Rewrite buffered response bodies and headers, normalize provider-specific payloads, or filter unwanted content.
 - Transform SSE events with per-request state, request upstream streaming, and collect streams into buffered responses.
-- Combine multiple plugins and target them by request path, model, client format, downstream format, or downstream ID.
+- Combine multiple plugins and target them by request path, model, client format, provider format, or provider ID.
 
 The hooks form a general-purpose traffic transformation layer; the examples below are starting points, not a list of everything the system can do. See the lifecycle and runtime boundaries below for the supported effects and execution model.
 
@@ -26,7 +26,7 @@ API format conversion is built into Tresor and selected automatically; plugins l
 
 ## 🛠️ Built-in format conversion
 
-Tresor automatically selects converters when the client format differs from the downstream's declared `api_formats`. These internal converters handle requests, responses, and SSE streams; they are not installable packages and are not offered in the rule plugin picker.
+Tresor automatically selects converters when the client format differs from the provider's declared `api_formats`. These internal converters handle requests, responses, and SSE streams; they are not installable packages and are not offered in the rule plugin picker.
 
 | Client format | Native converters |
 |---|---|
@@ -35,7 +35,7 @@ Tresor automatically selects converters when the client format differs from the 
 | OpenAI Responses | `responses2openai`, `responses2anthropic` |
 | Google Gemini | `gemini2openai`, `gemini2anthropic`, `gemini2responses` |
 
-No routing rule is needed for format conversion. Configure downstream formats and model routing normally; do not add converter IDs to user pipelines.
+No routing rule is needed for format conversion. Configure provider formats and model routing normally; do not add converter IDs to user pipelines.
 
 ## 📦 Example plugins and inspiration
 
@@ -91,18 +91,22 @@ rules:
     is_enabled: true
 ```
 
-In the admin API and database, `pipeline_config` is an ordered JSON array:
+In the admin API and database, `pipeline_config` is an ordered JSON array. A step may carry a `config` object, which is validated against the package's `config_schema` when the request is prepared:
 
 ```json
 [
   {"plugin_id": "fix_anthropic_usage"},
-  {"plugin_id": "remove_thinking"}
+  {"plugin_id": "remove_thinking", "config": {"preserve_tool_inputs": true}}
 ]
 ```
 
-Each step contains **only `plugin_id`**. There are no per-plugin user settings or configurable failure policies. Hook failures raise errors rather than silently bypassing the plugin. Order matters: each transformation feeds the next. Multiple matching rules contribute pipelines in rule priority order; rules never choose the downstream.
+A step names a `plugin_id` and optionally a `config` object; there are no configurable failure policies, so a hook failure raises an error rather than silently bypassing the plugin. Order matters: each transformation feeds the next. Multiple matching rules contribute pipelines in rule priority order; rules never choose the provider.
 
-## ✍️ Write a JavaScript API V2 package
+### 📌 Bind a plugin to a provider
+
+A provider may also carry a `plugins` list of its own. Provider-bound plugins run after automatic format translation and **before** matched rules, so vendor-specific request shaping travels with the provider and works wherever it is declared — YAML, the web UI, or an installed profile — without anyone authoring a rule. A binding that names a missing or incompatible package degrades to a reported diagnostic instead of failing every request.
+
+## ✍️ Write a JavaScript package
 
 A plugin is a directory containing `manifest.json`, a CommonJS entry file, and any package-relative modules. **Node.js is not required** to run it: Tresor embeds a JavaScript runtime.
 
@@ -120,7 +124,9 @@ Example `manifest.json`:
 }
 ```
 
-Example `plugin.js` (a fixed transformation, not user-configurable):
+`api_version` may be `2` (request/response/SSE transforms) or `3` (everything in V2 plus integration protocols, service bindings, host tools, and provider dialects). A package that declares neither `permissions` nor `services` is an ordinary transform; those two are how a package opts into the larger contract.
+
+Example `plugin.js`:
 
 ```js
 module.exports = {
@@ -136,6 +142,28 @@ module.exports = {
 
 Inputs are immutable snapshots; return an effect rather than modifying them. Returning `undefined` leaves the relevant input unchanged. `state` is mutable per-plugin request state. Payloads use `{ encoding: "utf8" | "base64", data: string }`; headers use arrays of strings. Hook execution is synchronous: Promises are unsupported.
 
+### ⚙️ Configuration schema
+
+A package can declare `config_schema`, a bounded JSON Schema subset (object root, typed properties, defaults, `required`, size/depth limits). Tresor resolves defaults and validates a step's `config` against it before running any hook, so a bad value fails in one place instead of inside the plugin. Hook code reads the resolved values from the immutable `config` field — it never sees raw user input.
+
+### 📚 Host modules
+
+Imports are limited to package-relative modules and the `tresor/*` modules below. Each module is gated by a manifest feature: importing one the manifest does not declare fails package load rather than failing later at request time.
+
+| Module | Feature | Provides |
+|---|---|---|
+| `tresor/json.v1` | `json.lossless.v1` | Lossless parse/stringify (numbers keep their source spelling), plus a bounded `patch()` |
+| `tresor/query.v1` | `query.v1` | Query-string parse/stringify |
+| `tresor/encoding.v1` | `encoding.v1` | Payload decode/encode and base64 helpers |
+| `tresor/buffer.v1` | `buffer.v1` | Buffered response assembly |
+| `tresor/kv.v1` | `kv.v1` | Persistent key/value storage with TTL, bounded per namespace |
+| `tresor/crypto.v1` | `crypto.v1` | `sha256Hex()` |
+| `tresor/compress.v1` | `compress.v1` | zstd compression and UTF-8 length |
+
+`crypto.v1` and `compress.v1` live in the host rather than in JavaScript because a provider dialect has to reproduce a reference client's request byte for byte, and zstd output only matches when it comes from the same encoder.
+
+Some features gate behaviour instead of a module: `sse.events.v2`, `sse.collect.v2`, `sse.upstream.v2`, `json.patch.v1`, `wire.v3`, and the API V3 integration protocols `integration.prepare.v1`, `integration.intercept.v1`, and `tools.host.v1`.
+
 The authoritative contract is [`internal/jsplugins/api.d.ts`](https://github.com/Ladbaby/Tresor/blob/main/internal/jsplugins/api.d.ts). Check it against the Tresor version you target, and use the published packages as complete examples.
 
 ### 🔄 Lifecycle and transport
@@ -149,7 +177,7 @@ The authoritative contract is [`internal/jsplugins/api.d.ts`](https://github.com
 | `collectStart`, `collectEvent`, `collectEnd` | Collect upstream SSE into a buffered response |
 | `finish` | Cleanup on completion or error |
 
-The immutable `context` distinguishes client, downstream, and current formats; requested versus observed HTTP/SSE transport; stage; phase; and effective limits. Never infer all of these from the original client request.
+The immutable `context` distinguishes client, provider, and current formats; requested versus observed HTTP/SSE transport; stage; phase; and effective limits. Never infer all of these from the original client request.
 
 Declare required host features in the manifest. Upstream hooks require `sse.upstream.v2`; collection requires `sse.collect.v2` and all three collection hooks. Ordinary stream hooks do **not** automatically run before collection. Error termination provides sanitized failure metadata and statistics, and finish releases managed storage. See `api.d.ts` for exact hook inputs, effects, and supported feature names.
 
@@ -169,9 +197,24 @@ tresor plugin install ./my-plugin
 
 Lint findings are advisory unless `--strict` is used. Lint is not a compatibility proof: test real gateway requests, including malformed payloads, SSE termination, collection, and cleanup. Bump the manifest version whenever published source changes. Publish versioned JSON bundles and canonical digests rather than repository ZIPs.
 
+### 🧩 Provider dialects (API V3)
+
+A `wire.v3` package can act as a **provider dialect**: vendor-specific request shaping such as body fingerprinting, correlation headers, version-pinned identity, and model discovery. A provider selects one with the `wire` field on its auth block:
+
+```yaml
+downstreams:
+  - id: my-subscription
+    auth:
+      type: oauth
+      flow: auth_code
+      wire: codex
+```
+
+`internal/wire` holds only the contract and the registry; the logic itself is a package, so adding a provider dialect is an install, not a code change. A dialect may also forbid request replay, which turns off retry-on-empty for that provider.
+
 ### 🔐 Runtime boundaries
 
-Plugins are **trusted code**, not a hard security sandbox. The runtime exposes neither Node/browser APIs nor arbitrary filesystem/network access. Imports are limited to package-relative JavaScript modules and provided `tresor/*` libraries. Non-empty permissions, user configuration, and logging capabilities are unsupported; plugin logs and execution diagnostics are not collected or published.
+Plugins are **trusted code**, not a hard security sandbox. The runtime exposes neither Node/browser APIs nor arbitrary filesystem/network access. Imports are limited to package-relative JavaScript modules and the `tresor/*` modules above. Permissions are limited to the API V3 service capabilities `service.prepare`, `service.invoke`, and `service.execute-tool`; each must be declared in the manifest and backed by a matching service operation. Plugin logs and execution diagnostics are not collected or published.
 
 Tresor validates effects and enforces host-selected body, event, state, buffer, and wire limits, but these are not a hard memory sandbox. There are **no execution timers or watchdogs** for initialization or hooks. Authors must ensure their code terminates.
 

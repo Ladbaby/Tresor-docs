@@ -14,16 +14,14 @@ Claude models can be added to Tresor via API key authentication. Use the native 
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but requires more manual operations.
+    In the "Providers" tab, click <kbd>⟳ Fetch Providers</kbd> and install **Anthropic Claude API**. Then select it and paste a key from [Anthropic API Keys](https://console.anthropic.com/settings/keys) under **Authentication**.
 
-    In the "Downstreams" tab:
-
-    - Click <kbd>+ Add Provider</kbd> if Anthropic is not already listed.
-    - Enter `Anthropic` or any name you like.
-    - Under "API Formats", select <kbd>Anthropic</kbd>.
-    - Under "Authentication", select <kbd>API key</kbd> and enter a key from [Anthropic API Keys](https://console.anthropic.com/settings/keys).
-    - Under "API Host", enter `https://api.anthropic.com`.
-    - Under "Models", click <kbd>Fetch Models</kbd> and add the models you need. If discovery is unavailable, enter model IDs from your Anthropic console manually.
+    Under **Models**, click <kbd>Fetch Models</kbd> and add the models you need. If discovery is unavailable, enter model IDs from your Anthropic console manually.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+    ```bash
+    tresor provider install anthropic-claude-api --api-key sk-ant-...
+    ```
   </TabItem>
   <TabItem value="config" label="config.yaml">
     Editing YAML is less intuitive, but requires fewer manual operations.
@@ -31,7 +29,7 @@ Claude models can be added to Tresor via API key authentication. Use the native 
     Replace `YOUR-ANTHROPIC-API-KEY` with your API key. The model IDs below follow Tresor's example configuration; replace them with models available to your account.
 
     ```yaml title="~/.config/tresor/config.yaml"
-    # Other settings omitted. Add this entry to your existing downstreams list.
+    # Other settings omitted. Add this entry to your existing providers list.
     downstreams:
       - id: anthropic
         name: Anthropic

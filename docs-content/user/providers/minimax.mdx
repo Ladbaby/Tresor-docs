@@ -17,21 +17,17 @@ Pay-as-you-go API keys and M Plan Subscription Keys are separate.
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but requires more manual operations.
+    In the "Providers" tab, click <kbd>⟳ Fetch Providers</kbd> and install the entry for your platform — **MiniMax (China)** or **MiniMax (International)**. Separate entries exist because the two platforms have separate keys and endpoints.
 
-    In the "Downstreams" tab:
+    Select it and enter the key you created under "API Key" on the official website. The recipe already sets the API host and the Anthropic sub-path.
 
-    - Click <kbd>+ Add Provider</kbd> if MiniMax is not already listed.
-    - Enter `MiniMax` or any name you like.
-    - Under "API Formats", select <kbd>OpenAI</kbd>, <kbd>OpenAI Responses</kbd>, and <kbd>Anthropic</kbd>.
-    - Under "Authentication", select <kbd>API key</kbd> and enter a key created under "API Key" on the official website.
-    - Under "API Host", choose one of:
-        - China: `https://api.minimaxi.com`
-        - International: `https://api.minimax.io`
-    - Click <kbd>Advanced</kbd>. Under "Per-format URLs", set the Anthropic entry to one of:
-        - China: `https://api.minimaxi.com/anthropic`
-        - International: `https://api.minimax.io/anthropic`
-    - Under "Models", click <kbd>Fetch Models</kbd> and add the models you need.
+    Under **Models**, click <kbd>Fetch Models</kbd> and add the models you need.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+    ```bash
+    tresor provider install minimax-china --api-key ...
+    tresor provider install minimax-international --api-key ...
+    ```
   </TabItem>
   <TabItem value="config" label="config.yaml">
     Editing YAML is less intuitive, but requires fewer manual operations.
@@ -39,7 +35,7 @@ Pay-as-you-go API keys and M Plan Subscription Keys are separate.
     Replace `YOUR-MINIMAX-API-KEY` with your API key. The model ID below follows Tresor's example configuration; confirm it is available on your platform or replace it with one from your console.
 
     ```yaml title="~/.config/tresor/config.yaml"
-    # Other settings omitted. Add this entry to your existing downstreams list.
+    # Other settings omitted. Add this entry to your existing providers list.
     downstreams:
       - id: minimax
         name: MiniMax

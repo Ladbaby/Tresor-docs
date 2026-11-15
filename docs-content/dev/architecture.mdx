@@ -13,31 +13,94 @@ Tresor follows a clean layered structure with three core concerns: **storage**, 
 cmd/                        # CLI entry points (Cobra)
 ├── root.go                # Root command, --config flag
 ├── run.go                 # Daemon startup
-├── rule.go                # Rule & alias subcommands
+├── rule.go                # Rule subcommands + alias option commands
+├── alias.go               # Alias routing-mode and priority commands
+├── provider.go            # Provider profile install/update/remove
+├── plugin.go              # Plugin package management
+├── plugin_author.go       # plugin lint / pack / install-url
 └── version.go             # Version display
 
 internal/
 ├── config/                # YAML configuration loader with auto-detect
-│   └── config.go
+│   ├── config.go          # AppConfig, provider/auth/rule/alias shapes
+│   └── header.go          # Declared header values (literal/claim/template)
 │
 ├── store/                 # SQLite data layer + upsert logic
 │   ├── store.go          # Schema creation, migrations, busy timeout
 │   ├── rule.go           # Rule CRUD + pattern matching
-│   ├── downstream.go     # Downstream CRUD + model management
+│   ├── downstream.go     # Provider CRUD + model management
+│   ├── downstream_profile.go # Provider-profile provenance + applied snapshot
 │   ├── alias.go          # Alias CRUD + group operations
+│   ├── alias_modes.go    # route_mode + option_order updates
+│   ├── alias_shared.go   # Shared group/key helpers
+│   ├── configuration_identity.go # Active configuration identity
+│   ├── managed_*.go      # Managed-request continuation and snapshots
+│   ├── stats.go          # Usage/IP stats aggregation
+│   ├── oauth_token.go    # OAuth token storage (never written to YAML)
+│   ├── session.go        # Admin sessions
 │   └── write_config.go   # YAML write-back on mutation
 │
 ├── engine/                # Core gateway handler + pipeline execution
-│   ├── engine.go         # Gateway forwarding, model resolution, auth, auto-translation, retry on empty response
-│   ├── pipeline.go       # Transformer orchestration, streaming
+│   ├── server.go         # HTTP handlers and route dispatch
+│   ├── engine.go         # Gateway request orchestration
+│   ├── routing.go        # Three-tier model resolution (alias → model → regex)
+│   ├── alias_routing.go  # load_balance / fallback selection + conversation pinning
+│   ├── forward.go        # Outbound request construction and sending
+│   ├── pipeline.go       # Transformer orchestration
+│   ├── streaming.go      # SSE plumbing and buffered writes
+│   ├── response.go       # Response assembly and rewriting
 │   ├── retry.go          # Empty response detection + retry with exponential backoff
+│   ├── managed_*.go      # Canonical managed-request codecs and projection
+│   ├── integration*.go   # Integration prepare/intercept plumbing
+│   ├── stats.go          # Buffered usage-stats collection and flush
+│   ├── usage.go          # Format-specific token usage extraction
+│   ├── cache.go          # Parsed-body and pattern caches
+│   ├── decode.go         # Request/response body decoding
+│   ├── dialect_adapter.go # Resolves `auth.wire` through plugin packages
 │   └── types.go          # Interfaces (RequestTransformer, etc.)
 │
-├── jsplugins/             # JavaScript API V2 packages, runtime, validation, cache
-│   └── api.d.ts           # Public hook/effect/context contract
+├── providers/             # Provider profiles: catalog, parse, install
+│   ├── profile.go        # tresor-provider-v1 schema + validation
+│   ├── catalog.go        # Online index fetch, cache, availability
+│   ├── install.go        # Install/update without discarding local edits
+│   └── target.go         # Region/endpoint selection
+│
+├── discovery/             # Provider model-discovery registry
+│   ├── discovery.go      # Discovery dispatch
+│   └── lists.go          # Static model lists for providers without discovery
+│
+├── wire/                  # Provider dialect contract + lookup
+│   └── wire.go           # Adapter interface, Source registry
+│
+├── integrations/          # Shared integration binding types
+│   └── types.go
+│
+├── oauth/                 # OAuth flows used by provider auth recipes
+│   ├── provider.go       # Provider descriptor and endpoint set
+│   ├── authcode.go       # Authorization-code flow
+│   ├── device.go         # Device flow
+│   ├── refresh.go        # Token refresh
+│   ├── headers.go        # Declared header shaping
+│   ├── jwt.go            # JWT signing
+│   └── manager.go        # Token lifecycle
+│
+├── jsplugins/             # JavaScript API V2/V3 packages, runtime, validation, cache
+│   ├── api.d.ts          # Public hook/effect/context contract
+│   ├── libraries.go      # Host module table + capability features
+│   ├── config_schema.go  # Bounded config_schema subset
+│   ├── kv.go             # Persistent plugin KV store
+│   ├── services.go       # Plugin-visible host services
+│   ├── permissions.go    # Manifest capability gating
+│   ├── policy.go         # Execution policy
+│   ├── lint.go           # Advisory AST lint
+│   ├── package.go        # Manifest, digests, install layout
+│   ├── remote.go         # HTTPS bundle verification
+│   ├── manager.go        # Enable/disable, pinned snapshots
+│   └── runtime.go        # CommonJS execution
 │
 ├── plugins/               # Composite registry + native format converters only
 │   ├── registry.go       # Native converter and external package lookup
+│   ├── formats.go        # Format identifiers and pairing
 │   ├── openai2anthropic.go # OpenAI → Anthropic format conversion
 │   ├── anthropic2openai.go # Anthropic → OpenAI format conversion
 │   ├── openai2responses.go # OpenAI Chat Completions → Responses API
@@ -49,21 +112,27 @@ internal/
 │   ├── gemini2openai.go   # Gemini → OpenAI format conversion
 │   ├── gemini2anthropic.go # Gemini → Anthropic format conversion
 │   ├── gemini2responses.go # Gemini → Responses API conversion
-│   ├── streaming.go      # SSE parsing and chunk transformation
-│   └── streaming_test.go # Comprehensive streaming transform tests
+│   ├── thinking.go       # Reasoning/thinking block handling
+│   ├── usage.go          # Token usage normalization across formats
+│   └── streaming.go      # SSE parsing and chunk transformation
 │
 ├── api/                   # Admin REST API + embedded web UI
 │   ├── router.go         # Route registration, method enforcement, auth endpoints
 │   ├── rules.go          # Rule endpoints
-│   ├── downstreams.go    # Downstream endpoints + plugins list + fetch-models
+│   ├── downstreams.go    # Provider (downstream) endpoints + fetch-models + OAuth
+│   ├── providers.go      # Provider profile install/update/remove
+│   ├── plugin_packages.go # Plugin package listing/install/enable/delete
 │   ├── aliases.go        # Alias endpoints + group operations
-│   ├── config.go         # Runtime config endpoints (proxy mode, auth keys, password, default tab, retry on empty)
+│   ├── stats.go          # Dashboard aggregation endpoint
+│   ├── logs.go           # Log REST + SSE + log level
+│   ├── config.go         # Runtime config endpoints
 │   ├── icons.go          # Model icon serving (public endpoint)
 │   ├── icons_admin.go    # Icon index refresh (admin endpoint)
 │   └── embed.go          # Embedded web UI via //go:embed
 │
 ├── middleware/            # Cookie-based session auth for admin API
-│   └── auth.go
+│   ├── auth.go
+│   └── ratelimit.go      # Login rate limiting
 │
 ├── icons/                 # Model icon fetching, pattern matching, CDN caching
 │   ├── fetcher.go        # Icon fetching and caching
@@ -87,15 +156,30 @@ e2e/                       # End-to-end integration tests
 main.go                    # Binary entry point
 ```
 
+## 📦 Provider Profiles
+
+A provider is described as **data**, not code. A profile (`tresor-provider-v1`) declares:
+
+- the endpoint, API formats, per-format URLs and paths
+- the auth shape (`api_key` or `oauth`, with flow and endpoints)
+- the models the provider serves
+- optionally, the **plugin packages** it needs and the **aliases** it suggests
+- `requires.features` / `requires.min_version`, so the catalog can report an entry as unavailable *before* an install starts
+
+Nothing is compiled in: the catalog is an online index (`internal/providers/catalog.go`) plus a local cache beside the database. A baked-in seed would be a second definition that silently diverges from the published one and would keep offering withdrawn providers.
+
 ## 🔌 Extensible traffic pipeline
 
-Tresor combines built-in automatic API format conversion with a general-purpose JavaScript API V2 transformation layer.
+Tresor combines built-in automatic API format conversion with a general-purpose JavaScript API V2/V3 transformation layer.
 Plugins can modify request metadata and bodies, response headers and bodies, and SSE events, or collect upstream streams into buffered responses.
 Routing rules compose these transformations and scope them to selected traffic.
+A provider profile may also bind plugins to the **provider** rather than to a rule, so vendor-specific request shaping travels with the provider.
 Explore [Ladbaby/Tresor-plugins](https://github.com/Ladbaby/Tresor-plugins) for examples and inspiration; plugins are not limited to those examples.
 
-`internal/jsplugins/` validates manifests and source digests, manages an immutable package cache, and executes synchronous CommonJS hooks. 
-The runtime supports **hot reload without restarting the gateway**: install and enable a new package version to update future requests. 
+`internal/jsplugins/` validates manifests and source digests, manages an immutable package cache, and executes synchronous CommonJS hooks.
+The runtime supports **hot reload without restarting the gateway**: install and enable a new package version to update future requests.
+
+**Provider dialects.** Some providers need vendor-specific request shaping (body fingerprinting, correlation headers, version-pinned identity, model discovery).
 
 See the [Plugin System guide](/Tresor-docs/docs/dev/plugin-system) for lifecycle and trust boundaries.
 
@@ -125,42 +209,46 @@ Client Request
 └────────┬────────┘
          │
 ┌────────▼────────┐
-│ 3. Model Resolve │  ← The forwarding gate:
-│                   │     • Active exact alias? → use alias downstream, rewrite model
-│                   │     • Active regex alias? → pattern match, use downstream, rewrite
-│                   │     • No alias? → find downstream by output_model_ids
-│                   │     • Neither? → return 404 "unknown model"
+│ 3. Model Resolve │  ← The forwarding gate, most specific first:
+│                   │     • Exact (non-regex) alias → use alias provider, rewrite model
+│                   │     • Provider output_model_ids → direct resolution
+│                   │     • Regex alias → announced name, then pattern match
+│                   │     • No match → 404 "unknown model"
+│                   │     A load_balance / fallback group picks an option
+│                   │     per conversation and pins it for ~1h.
 └────────┬────────┘
          │
 ┌────────▼────────┐
-│ 4. Rule Match    │  ← Collect ALL matching enabled rules (path+model)
+│ 4. Rule Match    │  ← Collect ALL matching enabled rules (path + models)
 │                   │     Priority: exact path+model > exact path > wildcard *
 │                   │     Filter by: match_format, match_downstream_format,
-│                   │     match_downstreams. Rules never override downstream.
+│                   │     match_downstreams. Rules never override the provider.
 │                   │     Pipelines from all matching rules are concatenated.
 └────────┬────────┘
          │
 ┌────────▼────────┐
-│ 5. Auto-         │  ← If request format != downstream api_formats,
+│ 5. Auto-         │  ← If request format != provider api_formats,
 │    Translation   │     automatically insert format converter (prepended/
 │                   │     appended around rule pipelines)
 │                   │     Supports: OpenAI Chat Completions, Anthropic Messages,
-│                   │     OpenAI Responses API
+│                   │     OpenAI Responses API, Google Gemini
 └────────┬────────┘
          │
 ┌────────▼────────┐
-│ 6. Request       │  ← Execute request transformers sequentially
-│    Pipeline      │     (body + headers may change)
+│ 6. Request       │  ← Provider-owned plugins, then matched rule pipelines.
+│    Pipeline      │     Execute request transformers sequentially
+│                   │     (body + headers may change)
 └────────┬────────┘
          │
 ┌────────▼────────┐
-│ 7. Forward       │  ← Send transformed request to downstream server
-│    to Downstream │     Strip client auth, inject downstream API key
+│ 7. Forward       │  ← Send transformed request to the provider server
+│    to Provider   │     Strip client auth, inject the provider credential,
+│                   │     apply the `wire` dialect and declared headers
 └────────┬────────┘
          │
 ┌────────▼────────┐
 │ 8. Retry on     │  ← (if retry_on_empty is enabled)
-│    Empty        │     If downstream returns HTTP 200 but produces no
+│    Empty        │     If the provider returns HTTP 200 but produces no
 │    Response     │     content (empty choices, thinking-only output,
 │                 │     etc.), retry up to 3 times with exponential
 │                 │     backoff. Retries are transparent to the client.
@@ -173,22 +261,28 @@ Client Request
 └────────┬────────┘
          │
 ┌────────▼────────┐
-│ 10. Return to    │  ← Final response to client
+│ 10. Record       │  ← Write the log entry; when payload capture is on,
+│                  │     buffer the request's token usage for the Dashboard
+└────────┬────────┘
+         │
+┌────────▼────────┐
+│ 11. Return to    │  ← Final response to client
 │    Client        │
 └──────────────────┘
 ```
 
 ### Retry
 
-When `retry_on_empty: true` is set in the config, the gateway automatically retries downstream requests that return **HTTP 200 OK but produce no useful content**. This protects against scenarios where:
+When `retry_on_empty: true` is set in the config, the gateway automatically retries provider requests that return **HTTP 200 OK but produce no useful content**. This protects against scenarios where:
 
-- The downstream LLM server accepts the request but produces no text output (transient server-side issues)
+- The provider LLM server accepts the request but produces no text output (transient server-side issues)
 - A model generates only "thinking" or "reasoning" blocks without actual text content
 - The response is garbled or empty for other reasons
 
 **How it works:**
 
 - **Only retries on HTTP 200 with empty content.** Non-200 responses (4xx, 5xx) are never retried — LLM client SDKs handle their own retry logic for HTTP errors.
+- **Utility endpoints are excluded.** `/v1/messages/count_tokens` and similar endpoints legitimately return small bodies with no content, so they are never retried.
 - **Maximum 3 retries** with exponential backoff (500ms, 1s, 2s base) and 0–25% random jitter.
 - **Streaming responses:** A `bufferedWriter` holds all SSE events until content is confirmed. When the first content-producing line is detected (text, tool calls, etc.), the buffer flushes to the client. If no content arrives, the stream is discarded and retried.
 - **Non-streaming responses:** The full body is read, response transformers are applied, then the format-specific empty check runs. Empty bodies are discarded and retried.
@@ -201,15 +295,33 @@ When `retry_on_empty: true` is set in the config, the gateway automatically retr
 - **Exhaustion:** If all retries are exhausted, the gateway returns HTTP 502 with error "empty response after retries exhausted".
 - **Client disconnection** during retry aborts the loop immediately.
 
+## 🎯 Model Resolution Tiers
+
+`resolveModel` runs in `internal/engine/routing.go`, most specific first:
+
+| Tier | Rule | Why this order |
+|---|---|---|
+| 1 | Exact (non-regex) alias whose `input_model_id` equals the request's model | A deliberately named alias must win, even over a provider's own model ID |
+| 2 | Direct resolution via `FindDownstreamByOutputModel` (earliest `created_at`, then `id`) | Concrete names must not be shadowed by a broad regex catch-all |
+| 3 | Regex aliases — announced names first, then pattern matches | The catch-all fallback |
+
+A **Provider can be disabled** (`is_enabled: false`): it and its models behave "as if deleted", so alias and direct resolution both skip it.
+
+When several providers list the same model, which one answers would otherwise depend on creation order. The web UI offers to create a non-regex alias group named after the model so the choice becomes visible and switchable.
+
+## 📊 Usage Statistics
+
+Token usage is recorded **only when payload capture is enabled**, because the numbers are parsed from the captured response body. `internal/engine/stats.go` buffers one entry per request in memory and flushes in a bulk transaction every 60 seconds (`BulkRecordUsageStats`, `BulkRecordIPUsageStats`) instead of writing a row per request — that would produce an fsync per request and wear the disk.
+
 ## 📡 Aggregated Model List
 
-Tresor exposes `/v1/models` and `/models` endpoints that aggregate all known model IDs from downstream `output_model_ids` and alias input/output model IDs. Regex aliases are **excluded** from the input model ID list since they represent patterns rather than concrete model names. The response is formatted as an OpenAI-style model list, so OpenAI-compatible clients can discover available models through Tresor.
+Tresor exposes `/v1/models` and `/models` endpoints that aggregate all known model IDs from provider `output_model_ids`, non-regex alias input/output model IDs, and the `announced_names` of regex groups. Regex patterns themselves are **excluded** from the input model ID list since they are patterns rather than concrete model names. The response is formatted as an OpenAI-style model list, so OpenAI-compatible clients can discover available models through Tresor.
 
 ## 💾 Data Layer
 
 ### 🗄️ SQLite Schema
 
-The database uses WAL mode with a 5000ms busy timeout. Four tables:
+The database uses WAL mode with a 5000ms busy timeout. Core tables:
 
 **downstreams** — Provider endpoints
 
@@ -218,12 +330,27 @@ The database uses WAL mode with a 5000ms busy timeout. Four tables:
 | `id` | TEXT PRIMARY KEY | Unique identifier |
 | `name` | TEXT NOT NULL | Display name |
 | `base_url` | TEXT NOT NULL | API base URL |
-| `api_key` | TEXT NOT NULL | Authentication key |
-| `api_formats` | TEXT (JSON) | API format(s) this downstream speaks |
+| `api_formats` | TEXT (JSON) | API format(s) this provider speaks |
+| `format_urls` | TEXT (JSON) | Per-format base URL overrides |
+| `format_paths` | TEXT (JSON) | Per-format request path overrides |
+| `auth` | TEXT (JSON) | Credential shape: `api_key` or `oauth` recipe |
+| `icon` | TEXT | CDN icon slug, when a recipe supplied one |
+| `plugins` | TEXT (JSON) | Provider-owned pipeline steps |
+| `is_enabled` | INTEGER | ON/OFF toggle; OFF behaves "as if deleted" |
 | `created_at` | DATETIME | Creation timestamp |
-| `updated_at` | DATETIME | Last update timestamp |
 
-**output_model_ids** — Model-to-downstream mapping
+**downstream_profiles** — Provider provenance
+
+| Column | Type | Description |
+|---|---|---|
+| `downstream_id` | TEXT PRIMARY KEY REFERENCES downstreams | The installed provider |
+| `profile_id` | TEXT NOT NULL | Which catalog profile produced it |
+| `version` | INTEGER NOT NULL | Profile version installed |
+| `source` | TEXT NOT NULL | Where the profile came from |
+| `applied` | TEXT (JSON) | The exact values the profile last applied — what makes an update non-destructive |
+| `updated_at` | DATETIME | Last install/update |
+
+**output_model_ids** — Model-to-provider mapping
 
 | Column | Type | Description |
 |---|---|---|
@@ -239,14 +366,14 @@ The database uses WAL mode with a 5000ms busy timeout. Four tables:
 | `id` | TEXT PRIMARY KEY | Unique identifier |
 | `name` | TEXT NOT NULL | Display name |
 | `pattern_path` | TEXT NOT NULL | URL path to match |
-| `pattern_model` | TEXT | Optional model filter |
+| `pattern_model` | TEXT | Legacy single-model filter |
+| `pattern_models` | TEXT (JSON) | Model IDs to match (OR logic) |
 | `match_format` | TEXT (JSON) | Input request formats to match |
-| `match_downstream_format` | TEXT (JSON) | Downstream API formats to match |
-| `match_downstreams` | TEXT (JSON) | Downstream IDs to match |
-| `pipeline_config` | TEXT (JSON) | Ordered plugin list |
+| `match_downstream_format` | TEXT (JSON) | Provider API formats to match |
+| `match_downstreams` | TEXT (JSON) | Provider IDs to match |
+| `pipeline_config` | TEXT (JSON) | Ordered plugin list, with per-step `config` |
 | `is_enabled` | INTEGER | Toggle (0/1) |
 | `created_at` | DATETIME | Creation timestamp |
-| `updated_at` | DATETIME | Last update timestamp |
 
 **aliases** — Model name mappings
 
@@ -258,16 +385,27 @@ The database uses WAL mode with a 5000ms busy timeout. Four tables:
 | `output_model_id` | TEXT NOT NULL | Actual model to forward as |
 | `is_active` | INTEGER DEFAULT 0 | Active flag (one per group) |
 | `is_regex` | INTEGER DEFAULT 0 | Treat `input_model_id` as a regex pattern |
-| `group_order` | INTEGER DEFAULT 0 | Display order for group reordering |
+| `route_mode` | TEXT | `default`, `load_balance`, or `fallback` |
+| `option_order` | INTEGER | Priority within the group |
+| `group_order` | INTEGER | Display order for group reordering |
+| `announced_names` | TEXT (JSON) | Concrete IDs a regex group exposes in `/v1/models` |
 | `created_at` | DATETIME | Creation timestamp |
-| `updated_at` | DATETIME | Last update timestamp |
 
-**sessions** — Active admin sessions (multi-session support)
+**usage_stats / ip_usage_stats** — Hourly usage aggregates
 
 | Column | Type | Description |
 |---|---|---|
-| `token` | TEXT PRIMARY KEY | Session token (UUID) |
-| `created_at` | DATETIME | Session creation timestamp |
+| `bucket` | TEXT | Hour bucket |
+| `downstream_id` / `client_ip` | TEXT | Grouping key |
+| `model` | TEXT | Model (`usage_stats` only) |
+| `input_tokens`, `output_tokens` | INTEGER | Token counts |
+| `cache_creation`, `cache_read`, `cache_hit_count` | INTEGER | Cache accounting |
+| `decode_tokens`, `decode_duration_ns`, `decode_request_count` | INTEGER | Decode-speed accounting |
+| `request_count` | INTEGER | Requests in the bucket |
+
+**oauth_tokens** — One row per OAuth-connected provider. Secrets live in SQLite only, never in the YAML config.
+
+**sessions** — Active admin sessions (multi-session support).
 
 Indexes on foreign keys and query patterns ensure efficient lookups. Regex patterns are cached (via `sync.Map`) to avoid recompilation on every request.
 
@@ -275,18 +413,19 @@ Indexes on foreign keys and query patterns ensure efficient lookups. Regex patte
 
 On startup, YAML data is merged into the database:
 
-- **Downstreams**: Matched by ID — updated if exists, inserted if new. `api_formats` carried over.
-- **Rules**: Matched by ID — updated if exists, inserted if new. `match_format`, `match_downstream_format`, `match_downstreams` serialized as JSON arrays.
+- **Providers**: Matched by ID — updated if exists, inserted if new. `api_formats` carried over.
+- **Rules**: Matched by ID — updated if exists, inserted if new. `match_format`, `match_downstream_format`, `match_downstreams`, `pattern_models` serialized as JSON arrays.
 - **Aliases**: Special logic — runtime-active aliases not in YAML are preserved (protects hot-switched state); stale YAML aliases not matching DB are deleted; new YAML aliases are created
-- **Model IDs**: All YAML models replace existing ones for each downstream
+- **Model IDs**: All YAML models replace existing ones for each provider
 
 Rows that exist only in the database (created via web UI or API) are preserved.
 
 ### 💥 Cascade Delete
 
-Deleting a downstream:
-- Removes the downstream ID from `match_downstreams` arrays on all referencing rules
-- Deletes all aliases pointing to that downstream
+Deleting a provider:
+- Removes the provider ID from `match_downstreams` arrays on all referencing rules
+- Deletes all aliases pointing to that provider
+- Removes the provider's OAuth token and its plugin ownership records
 
 ## 🌐 Admin API
 
@@ -297,20 +436,34 @@ Deleting a downstream:
 | GET | `/api/health` | Health check |
 | GET | `/api/auth/status` | Check whether auth is enabled |
 | POST | `/api/auth/login` | Verify password, obtain session |
-| GET | `/api/version` | Binary version and build time |
-
-### Protected Endpoints
+| GET | `/api/version` | Binary version, build time, and available `wire_adapters` |
+| GET | `/api/icons/{modelID}` | Model icon SVG |
 
 All other `/api/*` endpoints require authentication. The admin API uses **cookie-based session authentication with multi-session support**: after logging in via `POST /api/auth/login`, a session cookie (`tresor_token`, Path=/api/, HttpOnly, SameSite=Lax, 365-day expiry) is issued. Multiple simultaneous sessions are supported — logging in from a second browser doesn't invalidate the first. Logging out from one browser only clears that session; others remain active. Authenticated requests send the cookie (for browser/SSE) or use it as a Bearer header. CLI commands use the raw `admin_password` as Bearer token (backwards compat). Session tokens persist across daemon restarts (stored in SQLite). Login is rate-limited (5 attempts per 60s per IP). Changing the admin password clears all active sessions.
 
-Key alias endpoints include `POST /api/aliases/reorder` for drag-and-drop group reordering, which accepts `{"order": ["gpt-4o", "claude-sonnet"]}`.
+Key alias endpoints include `PUT /api/aliases/group/{inputModelId}` for routing mode and option order, and `POST /api/aliases/reorder` for drag-and-drop group reordering, which accepts `{"order": ["gpt-4o", "claude-sonnet"]}`.
 
-### Log Endpoints
+### Provider Profile Endpoints
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/api/provider-catalog` | List installable profiles, annotated with availability and what is already installed |
+| POST | `/api/provider-catalog/refresh` | Fetch the remote index now |
+| GET | `/api/provider-catalog/{id}` | One entry's full profile |
+| GET | `/api/providers` | Installed providers with profile provenance |
+| GET | `/api/providers/{id}` | One installed provider |
+| POST | `/api/providers/install` | Install by `profile_id` or inline `profile`, with `api_key`, `client_secret`, `allow_plugins`, `region`, `downstream_id` |
+| POST | `/api/providers/{id}/update` | Apply a newer profile without discarding local edits |
+| DELETE | `/api/providers/{id}` | Uninstall a profile-installed provider. Refuses a hand-made downstream, which a profile could not recreate |
+
+### Statistics and Logs
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/stats` | Dashboard aggregates: `range` preset or `from`/`to`, optional `bucket` |
 | GET | `/api/logs` | Get recent log entries (newest first, filtered by log level) |
 | GET | `/api/logs/stream` | SSE stream of log entries (sends initial batch + live updates) |
+| GET | `/api/logs/{id}/inspect` | Captured raw request/response bodies (requires `capture_payloads`) |
 | GET | `/api/log_level` | Get current log level |
 | PUT/POST | `/api/log_level` | Update log level |
 
@@ -318,5 +471,5 @@ Key alias endpoints include `POST /api/aliases/reorder` for drag-and-drop group 
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/config` | Get current runtime settings (proxy mode, proxy keys, password status, default tab, log level, retry on empty) |
-| PUT | `/api/config` | Update runtime settings live (pushes changes to running engine + auth middleware, writes back to YAML) |
+| GET | `/api/config` | Get current runtime settings (bind address, proxy mode, proxy keys, password status, default tab, log level, capture payloads, retry on empty) |
+| PUT | `/api/config` | Partial merge — only fields present in the body are applied. Pushes changes to the running engine + auth middleware and writes back to YAML |

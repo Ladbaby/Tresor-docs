@@ -19,27 +19,26 @@ Pay-as-you-go API keys and Token Plan Subscription Keys are separate.
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but requires more manual operations.
+    In the "Providers" tab, click <kbd>⟳ Fetch Providers</kbd> and install the entry for what you bought:
 
-    In the "Downstreams" tab:
+    | Entry | Endpoint |
+    |---|---|
+    | **Xiaomi MiMo API** | `https://api.xiaomimimo.com` |
+    | **Xiaomi MiMo token plan (China)** | `https://token-plan-cn.xiaomimimo.com` |
+    | **Xiaomi MiMo token plan (Singapore)** | `https://token-plan-sgp.xiaomimimo.com` |
+    | **Xiaomi MiMo token plan (Europe)** | `https://token-plan-ams.xiaomimimo.com` |
 
-    - Click <kbd>+ Add Provider</kbd> if Xiaomi is not already listed.
-    - Enter `Xiaomi MiMo` or any name you like.
-    - Under "API Formats", select <kbd>OpenAI</kbd>, <kbd>OpenAI Responses</kbd>, and <kbd>Anthropic</kbd>.
-    - Under "Authentication", select <kbd>API key</kbd> and enter a key from [MiMo Open Platform](https://platform.xiaomimimo.com/).
-    - Under "API Host", choose one of:
-        - Token plan:
-            - China: `https://token-plan-cn.xiaomimimo.com`
-            - Singapore: `https://token-plan-sgp.xiaomimimo.com`
-            - Europe: `https://token-plan-ams.xiaomimimo.com`
-        - Pay-as-you-go API: `https://api.xiaomimimo.com`
-    - Click <kbd>Advanced</kbd>. Under "Per-format URLs", set the Anthropic entry to one of:
-        - Token plan:
-            - China: `https://token-plan-cn.xiaomimimo.com/anthropic`
-            - Singapore: `https://token-plan-sgp.xiaomimimo.com/anthropic`
-            - Europe: `https://token-plan-ams.xiaomimimo.com/anthropic`
-        - Pay-as-you-go API: `https://api.xiaomimimo.com/anthropic`
-    - Under "Models", click <kbd>Fetch Models</kbd> and add the models you need.
+    Then select it and enter a key from [MiMo Open Platform](https://platform.xiaomimimo.com/). The recipe already sets the Anthropic sub-path.
+
+    Under "Models", click <kbd>Fetch Models</kbd> and add the models you need.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+    ```bash
+    tresor provider install xiaomi-mimo-api --api-key ...
+    tresor provider install xiaomi-mimo-token-plan-china --api-key ...
+    tresor provider install xiaomi-mimo-token-plan-singapore --api-key ...
+    tresor provider install xiaomi-mimo-token-plan-europe --api-key ...
+    ```
   </TabItem>
   <TabItem value="config" label="config.yaml">
     Editing YAML is less intuitive, but requires fewer manual operations.
@@ -47,7 +46,7 @@ Pay-as-you-go API keys and Token Plan Subscription Keys are separate.
     Replace `YOUR-MIMO-API-KEY` with your API key and `YOUR-MIMO-MODEL-ID` with an exact model ID from your console.
 
     ```yaml title="~/.config/tresor/config.yaml"
-    # Other settings omitted. Add this entry to your existing downstreams list.
+    # Other settings omitted. Add this entry to your existing providers list.
     downstreams:
       - id: mimo
         name: Xiaomi MiMo

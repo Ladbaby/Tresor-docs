@@ -17,30 +17,23 @@ They are charged separately, and normal users are likely to use the Grok subscri
 
 Use a Grok account eligible for the OAuth flow below. A paid subscription does not by itself establish eligibility for every model or API. This integration is tested with offline fixtures, not a live subscription; compatibility does not guarantee provider authorization or account safety.
 
-### 1. Configure the provider
+### 1. Install the provider
 
-If **Grok subscription** is already configured under **Downstreams** with these settings, skip to the next section **2. Connect**.
+The catalog carries this provider as **xAI Grok subscription**, with the OAuth recipe below already filled in.
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
 
-1. Open **Downstreams**, click <kbd>+ Add Provider</kbd>, then select the new provider in the list.
-2. Set its name to `Grok subscription`. Under **API Formats**, select only <kbd>OpenAI</kbd>.
-3. Set **API Host** to `https://api.x.ai/v1`.
-4. Under **Authentication**, select <kbd>OAuth</kbd>, then expand **Advanced OAuth settings**.
-5. Set **Flow** to <kbd>Auth Code + PKCE (loopback)</kbd>, then fill in:
+1. Open **Providers** and click <kbd>⟳ Fetch Providers</kbd>.
+2. Install **xAI Grok subscription**. No plugin is needed, so no extra consent step appears.
+3. Select the provider and confirm the OAuth fields match the table below. They should already — the recipe supplies them.
 
-| Field | Value |
-| --- | --- |
-| Discovery URL | `https://auth.x.ai/.well-known/openid-configuration` |
-| Client ID | `b1a00492-073a-47ea-816f-4c329264a828` |
-| Scopes | `openid profile email offline_access grok-cli:access api:access` |
-| Refresh skew (seconds) | `120` |
-| Default token lifetime (seconds) | `3600` |
-| Allowed endpoint hosts (one per line) | Enter `x.ai` on the first line and `*.x.ai` on the second. |
+  </TabItem>
+  <TabItem value="cli" label="CLI">
 
-6. Check **Request nonce**, **Require refresh token**, **Refresh on unknown expiry**, and **Persist discovered endpoints**.
-7. Leave **Authorization URL**, **Token URL**, **Client Secret**, **Extra Authorize Params**, and **Extra Headers** empty. Discovery supplies the endpoints. Changes save automatically; no restart is needed. Continue to **2. Connect**.
+```bash
+tresor provider install xai-grok-subscription
+```
 
   </TabItem>
   <TabItem value="config" label="config.yaml">
@@ -73,9 +66,24 @@ Restart Tresor, then continue to **2. Connect**.
   </TabItem>
 </Tabs>
 
+For reference, these are the OAuth settings the recipe applies (visible under **Advanced OAuth settings**):
+
+| Field | Value |
+| --- | --- |
+| Flow | Auth Code + PKCE (loopback) |
+| Discovery URL | `https://auth.x.ai/.well-known/openid-configuration` |
+| Client ID | `b1a00492-073a-47ea-816f-4c329264a828` |
+| Scopes | `openid profile email offline_access grok-cli:access api:access` |
+| Refresh skew (seconds) | `120` |
+| Default token lifetime (seconds) | `3600` |
+| Allowed endpoint hosts | `x.ai`, `*.x.ai` |
+| Checked | Request nonce, Require refresh token, Refresh on unknown expiry, Persist discovered endpoints |
+
+**Authorization URL**, **Token URL**, **Client Secret**, **Extra Authorize Params**, and **Extra Headers** stay empty — OIDC discovery supplies the endpoints.
+
 ### 2. Connect
 
-1. Open **Downstreams** in the left sidebar, then click **Grok subscription** in the provider list.
+1. Open **Providers** in the left sidebar, then click **Grok subscription** in the provider list.
 2. Click **Connect** below that section. Tresor opens the provider's authorization page in a new tab; allow the popup if your browser blocks it.
 3. Sign in to your eligible Grok account and approve access. Let the page redirect back to Tresor; it should show **Connected**.
 4. Return to the dashboard and wait for **Connected** below the Connect button.
@@ -89,16 +97,18 @@ Direct xAI API access uses an API key from the xAI Console. API billing and subs
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but requires more manual operations.
 
-    In the "Downstreams" tab:
+1. In **Providers**, click <kbd>⟳ Fetch Providers</kbd> and install **xAI Grok API**.
+2. Select it in the list, then under **Authentication** enter a key from [xAI Console](https://console.x.ai/).
+3. Under **Models**, click <kbd>Fetch Models</kbd>, then <kbd>+ Add</kbd> beside each model you need. If discovery is unavailable, click <kbd>+ Add Model</kbd> and enter a model ID.
 
-    1. Click <kbd>+ Add Provider</kbd> to create a separate API provider, then select it in the list.
-    2. Enter `xAI API` as its name.
-    3. Under **API Formats**, select <kbd>OpenAI</kbd> and <kbd>OpenAI Responses</kbd>.
-    4. Under **Authentication**, select <kbd>API key</kbd> and enter a key from [xAI Console](https://console.x.ai/).
-    5. Under **API Host**, enter `https://api.x.ai`. Changes save automatically.
-    6. Under **Models**, click <kbd>Fetch Models</kbd>, then <kbd>+ Add</kbd> beside each model you need. If discovery is unavailable, click <kbd>+ Add Model</kbd> and enter a model ID.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+
+```bash
+tresor provider install xai-grok-api --api-key xai-...
+```
+
   </TabItem>
   <TabItem value="config" label="config.yaml">
     Editing YAML is less intuitive, but requires fewer manual operations.
@@ -106,7 +116,7 @@ Direct xAI API access uses an API key from the xAI Console. API billing and subs
     Replace `YOUR-XAI-API-KEY` with your API key and confirm the example model is available to your account.
 
     ```yaml title="~/.config/tresor/config.yaml"
-    # Other settings omitted. Add this entry to your existing downstreams list.
+    # Other settings omitted. Add this entry to your existing providers list.
     downstreams:
       - id: xai-api
         name: xAI API

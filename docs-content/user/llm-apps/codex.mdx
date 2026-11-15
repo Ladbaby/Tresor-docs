@@ -1,6 +1,6 @@
 ---
 title: Codex
-description: Point Codex (CLI, ChatGPT desktop, VS Code extension) at Tresor and route through DeepSeek or any other Responses API-compatible downstream.
+description: Point Codex (CLI, ChatGPT desktop, VS Code extension) at Tresor and route through DeepSeek or any other Responses API-compatible provider.
 ---
 
 import Tabs from '@theme/Tabs';
@@ -10,7 +10,7 @@ import TabItem from '@theme/TabItem';
 
 [Codex](https://openai.com/codex) is OpenAI's AI coding assistant. 
 It talks to models via the [OpenAI Responses API](https://developers.openai.com/api/reference/responses/overview/). 
-By pointing Codex at a running Tresor instance, you can keep the Codex client experience while **hot-switching** the underlying model between Anthropic, DeepSeek, MiniMax, a local `llama.cpp` server, or any other configured downstream — all from the web UI.
+By pointing Codex at a running Tresor instance, you can keep the Codex client experience while **hot-switching** the underlying model between Anthropic, DeepSeek, MiniMax, a local `llama.cpp` server, or any other configured provider — all from the web UI.
 
 All Codex clients — **Codex CLI**, the **ChatGPT desktop app**, and the **Codex IDE extension for VS Code** — share the same configuration file (`~/.codex/config.toml`). Configure it once, and the model is available in all three clients.
 
@@ -30,27 +30,28 @@ There are two ways to prepare Tresor:
 
 ### 1.1 Option 1: via Web UI
 
-Web UI is more intuitive, but require more manual operations.
+Web UI is more intuitive, but requires more manual operations.
 
-1. In "Downstreams" tab
+1. In "Providers" tab
 
-    - Click <kbd>+ Add Provider</kbd> to add the LLM provider you are about to use.
+    - Click <kbd>⟳ Fetch Providers</kbd> and install the provider you are about to use. Then paste its API key.
+    - If the provider is not in the catalog, click <kbd>+ Add Provider</kbd> and fill the form in by hand.
 2. In "Aliases" tab
 
     - Click <kbd>+ New Alias Group</kbd>
         - Input Model ID: `gpt-.*`
             > You can alternatively add three different alias groups `gpt-.*sol`, `gpt-.*terra`, and `gpt-.*luna` to achieve more precise mapping control.
         - Checked "Regex Pattern"
-        - Select the Downstream and Output Model IDs you added previously.
+        - Select the Provider and Output Model IDs you added previously.
 3. In "Settings" tab
 
     - Click <kbd>+ Add API Key</kbd> under "Proxy Authentication" section (e.g, `sk-proxy-123`). Copy it, and we are about to fill it into `experimental_bearer_token` in the following section.
 
 ### 1.2 Option 2: via `config.yaml`
 
-Editing yaml is less intuitive, but require less manual operations.
+Editing YAML is less intuitive, but requires fewer manual operations.
 
-The following example `config.yaml` uses 3 downstream providers.
+The following example `config.yaml` uses 3 providers.
 Replace them based on your actual providers.
 
 ```yaml title="~/.config/tresor/config.yaml"
@@ -192,9 +193,9 @@ If your previous sessions seem to be missing after switching to Tresor, don't wo
 ## 5. Hot-switch from the web UI
 
 Open `http://127.0.0.1:11510` in a browser, go to the **Aliases** tab, and click any sibling option card to make it active.
-Codex's *next* request will be routed to the new downstream — no restart of either Tresor or Codex is required. 🎉
+Codex's *next* request will be routed to the new provider — no restart of either Tresor or Codex is required. 🎉
 
-For example, if you have multiple downstreams configured (DeepSeek, a local `llama.cpp` server, etc.), flip between them with a single click from the web UI, and the agent immediately starts using the new model on the following turn.
+For example, if you have multiple providers configured (DeepSeek, a local `llama.cpp` server, etc.), flip between them with a single click from the web UI, and the agent immediately starts using the new model on the following turn.
 
 ## 🔧 Troubleshooting
 

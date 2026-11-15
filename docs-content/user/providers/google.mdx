@@ -14,16 +14,14 @@ Gemini models can be added to Tresor via API key authentication. This is the Gem
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but requires more manual operations.
+    In the "Providers" tab, click <kbd>⟳ Fetch Providers</kbd> and install **Google Gemini API**. Then select it and enter a key from [Google AI Studio](https://aistudio.google.com/app/apikey) under **Authentication**.
 
-    In the "Downstreams" tab:
-
-    - Click <kbd>+ Add Provider</kbd> if Google is not already listed.
-    - Enter `Google Gemini` or any name you like.
-    - Under "API Formats", select <kbd>Gemini</kbd>.
-    - Under "Authentication", select <kbd>API key</kbd> and enter a key from [Google AI Studio](https://aistudio.google.com/app/apikey).
-    - Under "API Host", enter `https://generativelanguage.googleapis.com`.
-    - Under "Models", click <kbd>Fetch Models</kbd> and add the models you need. If discovery is unavailable, enter model IDs from AI Studio manually.
+    Under **Models**, click <kbd>Fetch Models</kbd> and add the models you need. If discovery is unavailable, enter model IDs from AI Studio manually.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+    ```bash
+    tresor provider install google-gemini-api --api-key ...
+    ```
   </TabItem>
   <TabItem value="config" label="config.yaml">
     Editing YAML is less intuitive, but requires fewer manual operations.
@@ -31,7 +29,7 @@ Gemini models can be added to Tresor via API key authentication. This is the Gem
     Replace `YOUR-GEMINI-API-KEY` with your API key. The model ID below follows Tresor's example configuration; replace it with a model available to your account.
 
     ```yaml title="~/.config/tresor/config.yaml"
-    # Other settings omitted. Add this entry to your existing downstreams list.
+    # Other settings omitted. Add this entry to your existing providers list.
     downstreams:
       - id: gemini
         name: Google Gemini
@@ -58,7 +56,7 @@ Google also supports OpenAI Chat Completions in a separate namespace. To enable 
 - Click **Advanced** and set the OpenAI entry under "Per-format URLs" to `https://generativelanguage.googleapis.com`.
 - Set its per-format request path to `/v1beta/openai/chat/completions`.
 
-The equivalent additions to the downstream YAML entry are:
+The equivalent additions to the provider YAML entry are:
 
 ```yaml
 api_formats:

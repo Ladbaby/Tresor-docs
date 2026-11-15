@@ -14,23 +14,25 @@ Qwen models can be added to Tresor via API key authentication through Alibaba Cl
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but requires more manual operations.
+    In the "Providers" tab, click <kbd>⟳ Fetch Providers</kbd> and install the entry for your region:
 
-    In the "Downstreams" tab:
-
-    - Click <kbd>+ Add Provider</kbd> if Alibaba is not already listed.
-    - Enter `Alibaba Qwen` or any name you like.
-    - Under "API Formats", select <kbd>OpenAI</kbd>, <kbd>OpenAI Responses</kbd>, and <kbd>Anthropic</kbd>.
-    - Under "Authentication", select <kbd>API key</kbd> and enter a **Singapore-region** key obtained using [Alibaba's API key guide](https://www.alibabacloud.com/help/en/model-studio/get-api-key).
-    - Under "API Host", enter `https://dashscope-intl.aliyuncs.com`.
-    - Click <kbd>Advanced</kbd> and set the per-format request paths listed below.
-    - Under "Models", click <kbd>Fetch Models</kbd>. If discovery is unavailable, add exact Qwen model IDs from your region's Model Studio console manually.
-
-    | Format | Per-format request path |
+    | Entry | Endpoint |
     |---|---|
-    | OpenAI | `/compatible-mode/v1/chat/completions` |
-    | OpenAI Responses | `/compatible-mode/v1/responses` |
-    | Anthropic | `/apps/anthropic/v1/messages` |
+    | **Alibaba Qwen (Beijing)** | `https://dashscope.aliyuncs.com` |
+    | **Alibaba Qwen (Hong Kong)** | `https://cn-hongkong.dashscope.aliyuncs.com` |
+    | **Alibaba Qwen (Singapore)** | `https://dashscope-intl.aliyuncs.com` |
+    | **Alibaba Qwen (US Virginia)** | `https://dashscope-us.aliyuncs.com` |
+
+    Keys are **region-specific**: a key issued for one region does not work in another. Then select the provider and enter a key obtained using [Alibaba's API key guide](https://www.alibabacloud.com/help/en/model-studio/get-api-key).
+
+    The recipe already sets the per-format request paths, so nothing under **Advanced** needs editing.
+
+    Under "Models", click <kbd>Fetch Models</kbd>. If discovery is unavailable, add exact Qwen model IDs from your region's Model Studio console manually.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+    ```bash
+    tresor provider install alibaba-qwen-singapore --api-key sk-...
+    ```
   </TabItem>
   <TabItem value="config" label="config.yaml">
     Editing YAML is less intuitive, but requires fewer manual operations.
@@ -38,7 +40,7 @@ Qwen models can be added to Tresor via API key authentication through Alibaba Cl
     Replace the API key and model ID placeholders with values from your Singapore-region console.
 
     ```yaml title="~/.config/tresor/config.yaml"
-    # Other settings omitted. Add this entry to your existing downstreams list.
+    # Other settings omitted. Add this entry to your existing providers list.
     downstreams:
       - id: qwen
         name: Alibaba Qwen

@@ -14,19 +14,17 @@ NVIDIA NIM models can be added to Tresor via API key authentication.
 
 <Tabs>
   <TabItem value="web" label="Web UI" default>
-    Web UI is more intuitive, but require more manual operations.
+    In the "Providers" tab, click <kbd>⟳ Fetch Providers</kbd> and install **NVIDIA NIM**. Then select it and enter the API key you obtained from [NVIDIA NIM official website](https://build.nvidia.com/explore/discover) (usually starts with `nvapi-`) under **Authentication**.
 
-    In "Downstreams" tab
-
-        - If NVIDIA NIM does not appear in the list of providers, click <kbd>+ Add Provider</kbd>.
-        - Enter `NVIDIA NIM` or anything you like as the provider name.
-        - Under "API Formats", select <kbd>OpenAI</kbd>.
-        - Under "Authentication", select <kbd>API key</kbd>, and enter the API key you obtained from [NVIDIA NIM official website](https://build.nvidia.com/explore/discover) (usually starts with `nvapi-`).
-        - Under "API Host", enter `https://integrate.api.nvidia.com`.
-        - Finally, under "Models", click <kbd>⟳ Fetch Models</kbd>, and add the models you need.
+    Under "Models", click <kbd>⟳ Fetch Models</kbd>, and add the models you need.
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+    ```bash
+    tresor provider install nvidia-nim --api-key nvapi-...
+    ```
   </TabItem>
   <TabItem value="config" label="config.yaml">
-    Editing yaml is less intuitive, but require less manual operations.
+    Editing YAML is less intuitive, but requires fewer manual operations.
 
     Replace `nvapi-YOUR-NVIDIA-API-KEY` with the API key you obtained from [NVIDIA NIM official website](https://build.nvidia.com/explore/discover).
     ```yaml title="~/.config/tresor/config.yaml"

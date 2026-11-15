@@ -35,17 +35,84 @@ Displays the binary version and build information:
 tresor version
 ```
 
-## Downstream Commands
+## 📦 Provider Commands
 
-### `downstream list`
+Providers (the LLM endpoints listed in the **Providers** tab) are managed with the
+`provider` command group. This is the CLI equivalent of the web UI's
+<kbd>⟳ Fetch Providers</kbd> button: it installs a **provider profile** — a
+declarative definition of an endpoint, its formats, its models, and optionally the
+plugins and aliases it needs.
 
-List all configured downstreams:
+### `provider list`
+
+List installable providers from the online catalog:
 
 ```bash
-tresor downstream list
+# Fetch the remote index first, then list
+tresor provider list --refresh
 ```
 
-## Rule Commands
+Each entry is marked `installable`, `installed as <id>`, or `unavailable` with the
+reason (missing host feature, or a newer Tresor required). Where a profile offers
+alternative endpoints, a `regions:` line lists the IDs you can pass to
+`--region`.
+
+Set `TRESOR_PROVIDER_CATALOG=off` to disable the catalog, or point it at a mirror
+with `TRESOR_PROVIDER_CATALOG=<url>`.
+
+### `provider installed`
+
+List installed providers together with the profile version they came from:
+
+```bash
+tresor provider installed
+```
+
+### `provider install`
+
+Install a provider from the catalog, a local profile JSON file, or stdin:
+
+```bash
+tresor provider install deepseek --api-key sk-...
+tresor provider install ./my-provider.json --api-key sk-...
+tresor provider install - < my-provider.json
+```
+
+Pass credentials with `--api-key` (or the `TRESOR_PROVIDER_API_KEY` environment
+variable) and `--client-secret` when the provider needs one. Other flags:
+
+| Flag | Effect |
+|---|---|
+| `--allow-plugins` | Let the profile bind its plugin packages. Without it the plugin bindings are skipped and reported, because a plugin is executable code, not data |
+| `--region <id>` | Install at one of the profile's endpoint choices (see `provider list`) |
+| `--downstream-id <id>` | Use a specific provider ID instead of the derived one |
+
+### `provider update`
+
+Apply a newer profile version without discarding local edits:
+
+```bash
+tresor provider update deepseek deepseek
+```
+
+Fields you have not touched are updated; hand-edited fields are kept and reported,
+so an update never silently reverts your configuration. Credentials and the ON/OFF
+state are always preserved.
+
+### `provider remove`
+
+Remove a provider that was installed from a profile:
+
+```bash
+tresor provider remove deepseek
+```
+
+This route refuses a hand-made provider, which a profile could not recreate — delete
+those from the Providers tab instead.
+
+`provider` is also available under the alias `profile`.
+
+## 📏 Rule Commands
 
 ### `rule list`
 
@@ -63,16 +130,83 @@ Create a new routing rule:
 tresor rule create "My Rule" "/v1/chat/completions"
 ```
 
-Creates a rule with the given name and matching path. Format filters can be added via flags:
+Match criteria can be added via flags:
 
 ```bash
 tresor rule create "Chat Rule" "/v1/chat/completions" \
   --match-format openai \
   --match-downstream-format anthropic \
-  --match-downstreams anthropic
+  --match-downstreams anthropic   # provider IDs, despite the flag name
 ```
 
+| Flag | Effect |
+|---|---|
+| `--pattern-models` | Comma-separated model IDs to match (OR logic) |
+| `--match-format` | Match input request formats |
+| `--match-downstream-format` | Match provider API formats |
+| `--match-downstreams` | Match provider IDs |
+
 Pipeline config can be added later via the web UI or admin API.
+
+## 🏷️ Alias Commands
+
+Aliases map a client-facing model name to a provider's model. Groups are ordered by
+position, and each group has a routing mode.
+
+### `alias list`
+
+List alias groups, including their routing mode and options:
+
+```bash
+tresor alias list
+```
+
+### `alias mode`
+
+Set a group's routing mode — `default`, `load_balance`, or `fallback`:
+
+```bash
+tresor alias mode claude-opus "load_balance"
+```
+
+| Mode | Behavior |
+|---|---|
+| `default` | Exactly one option is active; switching is a click in the Aliases tab |
+| `load_balance` | New conversations are spread across the group's options |
+| `fallback` | Start at the first option; move down the list on network errors and HTTP 408 / 429 / 5xx |
+
+Load Balance and Fallback pin a conversation to its chosen option for about an hour,
+so a single conversation does not hop between backends mid-thread.
+
+### `alias reorder-options`
+
+Set the complete priority order of a group's options:
+
+```bash
+tresor alias reorder-options claude-opus alias-deepseek alias-minimax
+```
+
+The order must list every option of the group exactly once.
+
+:::tip Creating, activating, and deleting alias options
+Those operations are done in the **Aliases** tab of the web UI, or directly against
+the admin API:
+
+```bash
+# Create an option
+curl -X POST http://127.0.0.1:11510/api/aliases \
+  -H "Authorization: Bearer $ADMIN_PASSWORD" \
+  -H "Content-Type: application/json" \
+  -d '{"input_model_id":"gpt-4o","downstream_id":"anthropic","output_model_id":"claude-sonnet-5"}'
+
+# Hot-switch an option
+curl -X PUT http://127.0.0.1:11510/api/aliases/<alias-id>/activate \
+  -H "Authorization: Bearer $ADMIN_PASSWORD"
+```
+
+Regex groups, announced names, and drag-and-drop ordering are also web-UI or API
+operations.
+:::
 
 ## 🔌 Plugin Commands
 
@@ -97,46 +231,28 @@ tresor plugin pack ./my-plugin --output ./my-plugin-1.0.0.json
 
 `install-url` accepts `--sha256 <canonical-source-digest>` and optional `--signature <base64> --public-key <base64>`. Use a trusted digest from the plugin release's `plugin-digests.txt`, not a checksum of the JSON download. Install only trusted code. `plugin activate <id> <version>` is a compatibility alias for enabling.
 
-Installation enables a version, but you must add its ID to a routing rule's pipeline before it affects requests. There are no per-plugin user settings. See the [Plugin System guide](/Tresor-docs/docs/dev/plugin-system) for pipeline composition and authoring details.
+Installation enables a version, but you must add its ID to a routing rule's pipeline before it affects requests. Some packages declare a `config_schema`; those render configuration fields per rule step in the web UI, and carry a `config` object in `pipeline_config`. See the [Plugin System guide](/Tresor-docs/docs/dev/plugin-system) for pipeline composition and authoring details.
 
-## Alias Commands
+:::info Provider-owned plugins
+A provider installed from a catalog profile can bind plugins that belong to that
+provider rather than to a rule. Those packages appear under a collapsed **Tresor
+managed plugins** section in the Rules tab; disabling one breaks the provider that
+installed it.
+:::
 
-### `alias list`
+## 🔐 Admin API Equivalents
 
-List all alias groups with their active option highlighted:
+Anything the CLI does is also an HTTP call. The endpoints used by the commands above:
 
-```bash
-tresor alias list
-```
-
-### `alias create`
-
-Create a new alias option:
-
-```bash
-tresor alias create <input-model-id> <downstream-id> <output-model-id>
-```
-
-Example:
-
-```bash
-tresor alias create gpt-4o anthropic claude-sonnet-4-20250514
-```
-
-> **Note:** The CLI does not have a `--regex` flag. To create regex aliases (where the input model ID is treated as a regular expression), use the web UI or the admin API directly (`POST /api/aliases` with `is_regex: true` in the JSON body).
-
-### `alias activate`
-
-Activate an alias option, deactivating any currently active sibling in the same group:
-
-```bash
-tresor alias activate alias-gpt4o-anthropic
-```
-
-### `alias delete`
-
-Delete an alias option. If deleting the active alias, the next sibling is automatically promoted to active:
-
-```bash
-tresor alias delete alias-gpt4o-openai
-```
+| Command | Endpoint |
+|---|---|
+| `provider list` | `GET /api/provider-catalog` |
+| `provider list --refresh` | `POST /api/provider-catalog/refresh` |
+| `provider installed` | `GET /api/providers` |
+| `provider install` | `POST /api/providers/install` |
+| `provider update` | `POST /api/providers/{id}/update` |
+| `provider remove` | `DELETE /api/providers/{id}` |
+| `rule list` / `rule create` | `GET` / `POST /api/rules` |
+| `alias list` | `GET /api/aliases` |
+| `alias mode` / `alias reorder-options` | `PUT /api/aliases/group/{inputModelId}` |
+| `plugin …` | `/api/plugin-packages/*` |
