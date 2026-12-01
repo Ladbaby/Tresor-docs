@@ -7,7 +7,6 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Getting Started',
       items: [
-        'user/getting-started/intro',
         'user/getting-started/installation',
         'user/getting-started/configuration'
       ],
