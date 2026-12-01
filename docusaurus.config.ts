@@ -76,7 +76,7 @@ const config: Config = {
         {
           title: 'User Guide',
           items: [
-            {label: 'Getting Started', to: 'docs/user/getting-started/intro'},
+            {label: 'Getting Started', to: 'docs/user/getting-started/installation'},
             {label: 'Configuration', to: 'docs/user/getting-started/configuration'},
             {label: 'CLI Reference', to: 'docs/user/cli-reference'},
             {label: 'Web UI', to: 'docs/user/web-ui'},
